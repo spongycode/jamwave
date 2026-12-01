@@ -168,8 +168,8 @@ export function RoomScreen() {
           {lyricsVisible && t && <InlineLyrics onExpand={() => setLyricsFull(true)} onClose={() => setLyricsVisible(false)} />}
         </div>
         <div class="room-col">
-          <SearchPill onOpen={() => setSearchOpen(true)} />
-          <UpNext />
+          <SearchPill onOpen={() => { if (s.searchTab.value === 'saved') s.setSearchTab('songs'); setSearchOpen(true); }} />
+          <UpNext onOpenSaved={() => { s.setSearchTab('saved'); setSearchOpen(true); }} />
         </div>
       </div>
       {lyricsFull && t && <FullScreenLyrics onClose={() => setLyricsFull(false)} />}

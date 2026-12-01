@@ -1,6 +1,7 @@
 // Cloudflare Pages Function source for /api/* (search + Mix suggestions via youtubei.js).
 // Bundled by `npm run build:api` into ../functions/api/[[path]].js so Pages needs no build step.
 //   GET /api/search?q=...&filter=songs|videos  -> { tracks: TrackDto[] }
+//   GET /api/search?q=...&filter=playlists     -> { playlists: { id, title, author, thumbnailUrl, trackCount }[] }
 //   GET /api/suggestions/:videoId               -> { tracks: TrackDto[] }
 //   GET /api/playlist/:listId[?v=videoId]       -> { playlist: { id, title, author, thumbnailUrl, total, truncated, tracks } }
 import { Innertube, Log, YTNodes } from 'youtubei.js/cf-worker';
@@ -79,6 +80,29 @@ async function search(q, filter) {
   }
   const res = await yt.music.search(q, { type: 'song' });
   return (res.songs?.contents ?? []).map(fromMusicItem).filter(Boolean);
+}
+
+async function searchPlaylists(q) {
+  const yt = await getYt();
+  const res = await yt.music.search(q, { type: 'playlist' });
+  const seen = new Set();
+  const out = [];
+  for (const i of res.playlists?.contents ?? []) {
+    let id = String(i.id ?? '');
+    if (id.startsWith('VL')) id = id.slice(2);
+    if (!/^[A-Za-z0-9_-]{2,64}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    const count = Number(String(i.item_count ?? '').replace(/[^0-9]/g, ''));
+    out.push({
+      id,
+      title: i.title?.toString?.() ?? String(i.title ?? 'Playlist'),
+      author: (i.author?.name ?? '').replace(/ - Topic$/, ''),
+      thumbnailUrl: i.thumbnail?.contents?.[0]?.url ?? '',
+      trackCount: count > 0 ? count : null,
+    });
+    if (out.length >= 20) break;
+  }
+  return out;
 }
 
 async function suggestions(videoId) {
@@ -193,7 +217,20 @@ export async function onRequestGet(ctx) {
   try {
     if (url.pathname === '/api/search') {
       const q = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
-      const filter = url.searchParams.get('filter') === 'videos' ? 'videos' : 'songs';
+      const rawFilter = url.searchParams.get('filter');
+      if (rawFilter === 'playlists') {
+        if (q.length < 2) return json({ playlists: [] }, 200);
+        return await cached(ctx.request, ctx, async () => {
+          const key = `sp:${q.toLowerCase()}`;
+          let list = memoGet(key);
+          if (!list) {
+            list = await searchPlaylists(q);
+            memoPut(key, list);
+          }
+          return list;
+        }, (playlists) => ({ playlists }));
+      }
+      const filter = rawFilter === 'videos' ? 'videos' : 'songs';
       if (q.length < 2) return json({ tracks: [] }, 200);
       return await cached(ctx.request, ctx, async () => {
         const key = `s:${filter}:${q.toLowerCase()}`;

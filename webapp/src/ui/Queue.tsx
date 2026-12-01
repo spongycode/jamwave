@@ -64,7 +64,7 @@ function SwipeLeft({ onDelete, disabled, children }: { onDelete: () => void; dis
 
 interface DragState { id: string; startY: number; dy: number; from: number; order: Track[]; rowH: number }
 
-export function UpNext() {
+export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const r = s.room.value;
   const queue = r?.queue ?? [];
   const currentId = s.track.value?.queueItemId;
@@ -73,13 +73,16 @@ export function UpNext() {
   const loadingSugg = s.isLoadingSuggestions.value;
   const [drag, setDrag] = useState<DragState | null>(null);
   const [savingQueue, setSavingQueue] = useState(false);
+  const hasSaved = s.savedPlaylists.value.length > 0;
   const dragRef = useRef<DragState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // While dragging, render the local order; server updates apply again on drop.
   const display = drag ? drag.order : queue;
   const n = queue.length;
-  const countLabel = n > 1 ? `${n} tracks • swipe left to delete` : n === 1 ? '1 track • swipe left to delete' : '0 tracks';
+  // Short when the header also carries Save / My playlists, so it fits at 375px.
+  const compact = n > 0 && s.savedPlaylists.value.length > 0;
+  const countLabel = n > 1 ? `${n} tracks${compact ? '' : ' • swipe left to delete'}` : n === 1 ? `1 track${compact ? '' : ' • swipe left to delete'}` : '0 tracks';
   const showSugg = (n > 0 && sugg.length > 0) || loadingSugg || auto;
 
   const startDrag = (e: PointerEvent, t: Track, index: number) => {
@@ -127,10 +130,16 @@ export function UpNext() {
         <span class="queue-head-right">
           <span class="t-label-s muted">{countLabel}</span>
           {n > 0 && <button class="text-btn press queue-save" onClick={() => setSavingQueue(true)} aria-label="Save queue as playlist"><Icon name="playlistAdd" />Save</button>}
+          {hasSaved && <button class="text-btn press queue-save" onClick={onOpenSaved} aria-label="My playlists"><Icon name="library" />My playlists</button>}
         </span>
       </div>
       {n === 0 && sugg.length === 0 && !loadingSugg ? (
-        <div class="empty t-body-s">Tap Search above to add your first song</div>
+        <div class="empty t-body-s">
+          Tap Search above to add your first song
+          {hasSaved && (
+            <button class="btn-secondary press empty-cta" onClick={onOpenSaved}><Icon name="library" />Load a saved playlist</button>
+          )}
+        </div>
       ) : (
         <div class="queue-list" ref={listRef}>
           {display.map((t, i) => {

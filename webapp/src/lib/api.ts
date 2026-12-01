@@ -62,3 +62,28 @@ export async function fetchPlaylist(listId: string, videoId: string | undefined,
   if (!res.ok || !body.playlist) throw new Error("Couldn't load this playlist from YouTube, try again");
   return body.playlist;
 }
+
+export interface PlaylistSearchResult {
+  id: string;
+  title: string;
+  author: string;
+  thumbnailUrl: string;
+  trackCount: number | null;
+}
+
+const playlistSearchCache = new Map<string, { at: number; list: PlaylistSearchResult[] }>();
+
+/** YouTube Music playlist search (20 results), cached like song search. */
+export async function searchPlaylists(q: string, signal?: AbortSignal): Promise<PlaylistSearchResult[]> {
+  const key = q.trim().toLowerCase();
+  const hit = playlistSearchCache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.list;
+  const res = await fetch(`/api/search?q=${encodeURIComponent(q.trim())}&filter=playlists`, { signal });
+  let body: { playlists?: PlaylistSearchResult[] } = {};
+  try { body = await res.json(); } catch { /* non-JSON error page */ }
+  if (!res.ok) throw new Error('YouTube playlist search failed');
+  const list = body.playlists ?? [];
+  if (playlistSearchCache.size >= CACHE_MAX) playlistSearchCache.delete(playlistSearchCache.keys().next().value!);
+  playlistSearchCache.set(key, { at: Date.now(), list });
+  return list;
+}

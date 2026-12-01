@@ -74,7 +74,7 @@ Other behaviour in `src/lib/youtube.ts`:
 
 `/app/?debug=1` shows a live readout (drift, seek lead, playback rate, stalls split by cause) and can copy a JSON report of the last 300 player events. These reports are how the phone behaviour above was found.
 
-**Search and playlists** run as a Cloudflare Pages Function (`webapp/api/index.js`, youtubei.js): `/api/search`, `/api/suggestions/:videoId`, and `/api/playlist/:listId` (public and unlisted playlists, albums and mixes, first 200 tracks, read anonymously) with an in-memory cache plus the Cloudflare edge cache, so it runs from Cloudflare's network rather than a single server IP.
+**Search and playlists** run as a Cloudflare Pages Function (`webapp/api/index.js`, youtubei.js): `/api/search` (songs, videos, or `filter=playlists` for YouTube Music playlist search), `/api/suggestions/:videoId`, and `/api/playlist/:listId` (public and unlisted playlists, albums and mixes, first 200 tracks, read anonymously) with an in-memory cache plus the Cloudflare edge cache, so it runs from Cloudflare's network rather than a single server IP.
 
 **Known limits**: mobile browsers pause the embedded player when the screen locks or the tab is in the background; there is no way around that with the embed.
 
@@ -82,7 +82,7 @@ Other behaviour in `src/lib/youtube.ts`:
 
 No accounts. Pasting a YouTube or YouTube Music playlist, album or mix link into search shows a preview with **Add all**, **Shuffle in** and **Play next**; each sends one `CMD_ADD_TRACKS`, so the import is a single action and a single toast for everyone ("added Road Trip (42 tracks)"). Shuffling happens on the client. Private playlists can't be read without a Google login, so they aren't supported.
 
-**My playlists** are saved on the device (web: `localStorage`; Android: app storage): save a pasted playlist, or save the current queue from Up Next. Up to 100 playlists of 500 tracks each. They show in a Playlists tab in search.
+**My playlists** are saved on the device (web: `localStorage`; Android: app storage): save a pasted playlist, or save the current queue from Up Next. Up to 100 playlists of 500 tracks each. Search has four chips: Songs, Videos, **Playlists** (YouTube playlist search; a result opens the same preview card) and **Saved** (playlists on this device). An empty room offers "Load a saved playlist", and Up Next has a "My playlists" shortcut, both opening Saved.
 
 ## Lyrics
 

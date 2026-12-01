@@ -3,7 +3,7 @@ import * as s from '../store';
 import type { TrackInput } from '../lib/protocol';
 import { Icon } from './icons';
 import { Thumb, formatDuration, useEscape } from './common';
-import { PastedPlaylist, SavedPlaylists } from './Playlists';
+import { PastedPlaylist, PlaylistResults, SavedPlaylists } from './Playlists';
 
 export function SearchPill({ onOpen }: { onOpen: () => void }) {
   const q = s.searchQuery.value;
@@ -44,7 +44,8 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
 
   let body;
   if (preview) body = <PastedPlaylist onDone={finish} />;
-  else if (tab === 'playlists') body = <SavedPlaylists filter={query} onDone={finish} />;
+  else if (tab === 'saved') body = <SavedPlaylists filter={query} onDone={finish} />;
+  else if (tab === 'playlists') body = <PlaylistResults />;
   else if (query.trim().length < 2) body = <div class="lyrics-center t-body-s">Type at least 2 characters to search, or paste a YouTube playlist link</div>;
   else if (error) body = <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{error}</div>;
   else if (!results.length && searching) body = <div class="lyrics-center"><span class="spinner" style={{ width: 40, height: 40, borderWidth: 2.5, color: 'var(--accent)' }} /></div>;
@@ -80,7 +81,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
             <input
               ref={inputRef}
               type="search"
-              placeholder={tab === 'playlists' ? 'Filter playlists, or paste a link' : 'Search songs, or paste a playlist link'}
+              placeholder={tab === 'saved' ? 'Filter saved playlists' : tab === 'playlists' ? 'Search playlists, or paste a link' : 'Search songs, or paste a playlist link'}
               value={query}
               enterkeyhint="search"
               autocomplete="off"
@@ -95,17 +96,17 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
         </div>
         <div class="filters">
           <div style={{ display: 'flex', gap: 8 }} role="tablist">
-            {(['songs', 'videos', 'playlists'] as const).map((f) => {
-              const on = !preview && tab === f;
+            {(['songs', 'videos', 'playlists', 'saved'] as const).map((f) => {
+              const on = (!preview || preview.fromResults) && tab === f;
               return (
                 <button key={f} role="tab" aria-selected={on} class={`pill tab press ${on ? 'on' : ''}`}
-                  onClick={() => { s.searchTab.value = f; if (f !== 'playlists') s.setSearchFilter(f); if (preview) s.searchSongs('', true); }}>
-                  {f === 'songs' ? 'Songs' : f === 'videos' ? 'Videos' : 'Playlists'}
+                  onClick={() => { if (preview && !preview.fromResults) s.searchSongs('', true); s.setSearchTab(f); }}>
+                  {f === 'songs' ? 'Songs' : f === 'videos' ? 'Videos' : f === 'playlists' ? 'Playlists' : 'Saved'}
                 </button>
               );
             })}
           </div>
-          <span class="t-label-s muted filters-hint">{preview ? 'Playlist link' : tab === 'songs' ? 'Official audio tracks' : tab === 'videos' ? 'Music videos & mixes' : 'Saved on this device'}</span>
+          <span class="t-label-s muted filters-hint">{preview && !preview.fromResults ? 'Playlist link' : tab === 'songs' ? 'Official audio tracks' : tab === 'videos' ? 'Music videos & mixes' : tab === 'playlists' ? 'From YouTube' : 'On this device'}</span>
         </div>
         {(searching || (preview && !preview.data && !preview.error)) && <div class="progress" />}
         <div class="results">{body}</div>

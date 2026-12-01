@@ -63,7 +63,14 @@ const addedToast = (n: number, mode: s.AddMode) =>
 export function PastedPlaylist({ onDone }: { onDone: () => void }) {
   const p = s.playlistPreview.value;
   if (!p) return null;
-  if (p.error) return <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{p.error}</div>;
+  if (p.error) {
+    return (
+      <>
+        {p.fromResults && <button class="text-btn press muted pl-back" onClick={() => s.closePlaylistPreview()}><Icon name="arrowBack" />Back to results</button>}
+        <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{p.error}</div>
+      </>
+    );
+  }
   if (!p.data) {
     return (
       <div class="lyrics-center" style={{ height: 'auto', paddingTop: 40 }}>
@@ -74,8 +81,11 @@ export function PastedPlaylist({ onDone }: { onDone: () => void }) {
   }
   const d = p.data;
   const saved = s.isPlaylistSaved(p.link);
+  const back = p.fromResults && <button class="text-btn press muted pl-back" onClick={() => s.closePlaylistPreview()}><Icon name="arrowBack" />Back to results</button>;
   const note = d.truncated ? `first ${MAX_IMPORT_TRACKS}` : d.total > d.tracks.length ? `${d.total - d.tracks.length} unavailable` : undefined;
   return (
+    <>
+    {back}
     <PlaylistCard
       title={d.title}
       subtitle={d.author ? `YouTube playlist • ${d.author}` : 'YouTube playlist'}
@@ -85,9 +95,10 @@ export function PastedPlaylist({ onDone }: { onDone: () => void }) {
       onAdd={(mode) => { s.addPlaylistToRoom(d.tracks, d.title, mode); s.showToast(addedToast(Math.min(d.tracks.length, MAX_IMPORT_TRACKS), mode)); onDone(); }}
     >
       <button class="text-btn press pl-save" onClick={() => s.savePlaylist(d.title, d.tracks, p.link)}>
-        <Icon name={saved ? 'check' : 'playlistAdd'} />{saved ? 'Saved to My playlists (tap to update)' : 'Save to My playlists'}
+        <Icon name={saved ? 'check' : 'playlistAdd'} />{saved ? 'Saved (tap to update)' : 'Save to Saved playlists'}
       </button>
     </PlaylistCard>
+    </>
   );
 }
 
@@ -104,7 +115,7 @@ export function SavedPlaylists({ filter, onDone }: { filter: string; onDone: () 
   if (!list.length) {
     return (
       <div class="empty t-body-s" style={{ padding: '40px 16px' }}>
-        No saved playlists yet. Paste a YouTube playlist link in search, or save the queue from Up Next.
+        No saved playlists yet. Find one in Playlists, paste a YouTube playlist link, or save the queue from Up Next.
       </div>
     );
   }
@@ -205,5 +216,30 @@ export function SaveQueueDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       onConfirm={(name) => { if (s.saveQueueAsPlaylist(name)) onClose(); }}
     />
+  );
+}
+
+/** The Playlists tab: YouTube playlist search results. */
+export function PlaylistResults() {
+  const q = s.searchQuery.value.trim();
+  const results = s.playlistResults.value;
+  const error = s.searchError.value;
+  if (q.length < 2) return <div class="lyrics-center t-body-s">Search YouTube for playlists, or paste a playlist link</div>;
+  if (error) return <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{error}</div>;
+  if (!results.length && s.isSearching.value) return <div class="lyrics-center"><span class="spinner" style={{ width: 40, height: 40, borderWidth: 2.5, color: 'var(--accent)' }} /></div>;
+  if (!results.length) return <div class="lyrics-center t-body-s">No playlists found</div>;
+  return (
+    <>
+      {results.map((r) => (
+        <div key={r.id} class="result press" role="button" tabIndex={0} onClick={() => s.openPlaylistResult(r)} onKeyDown={(e) => { if (e.key === 'Enter') s.openPlaylistResult(r); }}>
+          <Thumb src={r.thumbnailUrl} />
+          <div class="row-text">
+            <div class="t-body ellipsis">{r.title}</div>
+            <div class="t-label-s muted ellipsis">{[r.author, r.trackCount ? `${r.trackCount} tracks` : ''].filter(Boolean).join(' • ') || 'YouTube playlist'}</div>
+          </div>
+          <span class="muted" style={{ fontSize: 18, display: 'flex' }}><Icon name="arrowForward" /></span>
+        </div>
+      ))}
+    </>
   );
 }

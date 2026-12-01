@@ -1,6 +1,6 @@
 // App-wide state and actions: the web counterpart of android playback/JamWaveCoordinator.kt.
 import { computed, signal } from '@preact/signals';
-import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchTracks, type SearchFilter } from './lib/api';
+import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchPlaylists, searchTracks, type PlaylistSearchResult, type SearchFilter } from './lib/api';
 import { MAX_IMPORT_TRACKS, PlaylistStore, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
 import { DEFAULT_SERVER_URL, generateRoomCode, normalizeHttpBaseUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
@@ -51,10 +51,15 @@ export const seekingNotice = signal<string | null>(null);
 
 export const searchQuery = signal('');
 export const searchFilter = signal<SearchFilter>('songs');
-/** The search overlay's tab: a search filter, or the saved-playlists list. */
-export const searchTab = signal<SearchFilter | 'playlists'>('songs');
-/** A playlist link pasted into search: its preview, while loading, or why it failed. */
-export const playlistPreview = signal<{ link: PlaylistLink; data: PlaylistData | null; error: string | null } | null>(null);
+/** The search overlay's tab: songs/videos search, YouTube playlist search, or saved playlists. */
+export type SearchTab = SearchFilter | 'playlists' | 'saved';
+export const searchTab = signal<SearchTab>('songs');
+/**
+ * A playlist being previewed: from a pasted link, or opened from playlist search results
+ * (fromResults: the card offers "Back to results").
+ */
+export const playlistPreview = signal<{ link: PlaylistLink; data: PlaylistData | null; error: string | null; fromResults?: boolean } | null>(null);
+export const playlistResults = signal<PlaylistSearchResult[]>([]);
 export const isSearching = signal(false);
 export const searchError = signal<string | null>(null);
 export const searchResults = signal<TrackInput[]>([]);
@@ -216,6 +221,7 @@ function resetRoom(): void {
   searchQuery.value = '';
   searchResults.value = [];
   playlistPreview.value = null;
+  playlistResults.value = [];
   lyrics.value = null;
   lyricsItemId.value = null;
   needsAudioTap.value = false;
@@ -379,6 +385,59 @@ export function setSearchFilter(f: SearchFilter): void {
   if (searchQuery.value.trim().length >= 2) searchSongs(searchQuery.value, true);
 }
 
+export function setSearchTab(tab: SearchTab): void {
+  searchTab.value = tab;
+  searchError.value = null;
+  if (playlistPreview.value) { playlistAbort?.abort(); playlistPreview.value = null; }
+  if (tab === 'songs' || tab === 'videos') {
+    searchFilter.value = tab;
+    lastSearched = null;
+  }
+  if (tab !== 'saved' && searchQuery.value.trim().length >= 2) searchSongs(searchQuery.value, true);
+}
+
+let playlistSearchAbort: AbortController | null = null;
+let lastPlaylistQuery = '';
+
+function runPlaylistSearch(q: string, immediate: boolean): void {
+  if (q.length < 2) {
+    playlistSearchAbort?.abort();
+    lastPlaylistQuery = '';
+    playlistResults.value = [];
+    isSearching.value = false;
+    return;
+  }
+  if (!immediate && q.toLowerCase() === lastPlaylistQuery && playlistResults.value.length) return;
+  const run = async () => {
+    playlistSearchAbort?.abort();
+    const ctrl = new AbortController();
+    playlistSearchAbort = ctrl;
+    isSearching.value = true;
+    try {
+      const list = await searchPlaylists(q, ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      lastPlaylistQuery = q.toLowerCase();
+      playlistResults.value = list;
+    } catch (err) {
+      if (ctrl.signal.aborted) return;
+      searchError.value = err instanceof Error ? err.message : 'YouTube playlist search failed';
+    } finally {
+      if (playlistSearchAbort === ctrl) isSearching.value = false;
+    }
+  };
+  if (immediate) void run(); else searchTimer = setTimeout(run, 450);
+}
+
+/** Opens a playlist search result in the same preview card as a pasted link. */
+export function openPlaylistResult(r: PlaylistSearchResult): void {
+  loadPlaylistPreview({ listId: r.id }, true);
+}
+
+export function closePlaylistPreview(): void {
+  playlistAbort?.abort();
+  playlistPreview.value = null;
+}
+
 export function searchSongs(query: string, immediate = false): void {
   const q = query.trim();
   const filter = searchFilter.value;
@@ -393,6 +452,8 @@ export function searchSongs(query: string, immediate = false): void {
     return;
   }
   if (playlistPreview.value) { playlistAbort?.abort(); playlistPreview.value = null; }
+  if (searchTab.value === 'saved') { isSearching.value = false; return; }
+  if (searchTab.value === 'playlists') { searchAbort?.abort(); runPlaylistSearch(q, immediate); return; }
   if (q.length < 2) {
     searchAbort?.abort();
     lastSearched = null;
@@ -434,18 +495,18 @@ const playlistStore = new PlaylistStore((() => { try { return localStorage; } ca
 export const savedPlaylists = signal<SavedPlaylist[]>(playlistStore.list());
 let playlistAbort: AbortController | null = null;
 
-function loadPlaylistPreview(link: PlaylistLink): void {
+function loadPlaylistPreview(link: PlaylistLink, fromResults = false): void {
   const cur = playlistPreview.value;
   if (cur && cur.link.listId === link.listId && cur.link.videoId === link.videoId && (cur.data || !cur.error)) return;
   playlistAbort?.abort();
   const ctrl = new AbortController();
   playlistAbort = ctrl;
-  playlistPreview.value = { link, data: null, error: null };
+  playlistPreview.value = { link, data: null, error: null, fromResults };
   fetchPlaylist(link.listId, link.videoId, ctrl.signal)
-    .then((data) => { if (!ctrl.signal.aborted) playlistPreview.value = { link, data, error: null }; })
+    .then((data) => { if (!ctrl.signal.aborted) playlistPreview.value = { link, data, error: null, fromResults }; })
     .catch((err) => {
       if (ctrl.signal.aborted) return;
-      playlistPreview.value = { link, data: null, error: err instanceof Error ? err.message : "Couldn't load this playlist" };
+      playlistPreview.value = { link, data: null, error: err instanceof Error ? err.message : "Couldn't load this playlist", fromResults };
     });
 }
 

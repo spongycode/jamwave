@@ -318,3 +318,6 @@ img { display: block; }
 .queue-save { color: var(--accent-soft); padding: 2px 6px; font-size: 13px; align-self: center; }
 .filters-hint { text-align: right; }
 @media (max-width: 380px) { .pl-btn { font-size: 12px; gap: 4px; } }
+.empty-cta { width: auto; margin: 16px auto 0; padding: 0 18px; height: 42px; color: var(--text); font-size: 14px; }
+.empty .empty-cta { display: flex; }
+@media (max-width: 420px) { .filters-hint { display: none; } .filters .tab { padding-left: 12px; padding-right: 12px; } }
