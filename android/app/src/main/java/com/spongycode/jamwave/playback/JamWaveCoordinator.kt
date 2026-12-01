@@ -585,6 +585,8 @@ object JamWaveCoordinator : RoomSocketListener {
                 localOutputOffsetMs = it.localOutputOffsetMs,
                 searchFilter = it.searchFilter,
                 updateState = it.updateState,
+                // Saved playlists live on the device, not in the room: keep them across rooms.
+                savedPlaylists = it.savedPlaylists,
             )
         }
     }
@@ -1297,6 +1299,8 @@ object JamWaveCoordinator : RoomSocketListener {
                 localOutputOffsetMs = it.localOutputOffsetMs,
                 searchFilter = it.searchFilter,
                 updateState = it.updateState,
+                // Saved playlists live on the device, not in the room: keep them across rooms.
+                savedPlaylists = it.savedPlaylists,
                 joinError = message,
             )
         }
