@@ -49,7 +49,7 @@ class Persona:
 
 
 PERSONAS: list[Persona] = [
-    Persona("hollywood", "hollywood", [
+    Persona("hollywood", "olivia", [
         "Taylor Swift", "The Weeknd", "Ed Sheeran", "Dua Lipa", "Billie Eilish", "Bruno Mars",
         "Adele", "Coldplay", "Imagine Dragons", "Ariana Grande", "Post Malone", "Justin Bieber",
         "Rihanna", "Drake", "Eminem", "Katy Perry", "Lady Gaga", "Maroon 5", "Shawn Mendes",
@@ -58,7 +58,7 @@ PERSONAS: list[Persona] = [
         "Arctic Monkeys", "Queen", "Michael Jackson", "Beyoncé", "Selena Gomez", "Charlie Puth",
         "Lewis Capaldi", "Hozier", "Linkin Park",
     ]),
-    Persona("bollywood", "बॉलीवुड", [
+    Persona("bollywood", "आरव", [
         "Arijit Singh", "Shreya Ghoshal", "Atif Aslam", "Sonu Nigam", "Kishore Kumar",
         "Lata Mangeshkar", "A. R. Rahman", "Pritam", "Vishal-Shekhar", "Shankar Ehsaan Loy",
         "Badshah", "Neha Kakkar", "Jubin Nautiyal", "Armaan Malik", "Sunidhi Chauhan", "KK",
@@ -68,7 +68,7 @@ PERSONAS: list[Persona] = [
         "Rahat Fateh Ali Khan", "Salim-Sulaiman", "Monali Thakur", "Benny Dayal", "Anuv Jain",
         "Shilpa Rao",
     ]),
-    Persona("arabic", "عربي", [
+    Persona("arabic", "ليلى", [
         "Amr Diab", "Nancy Ajram", "Elissa", "Fairuz", "Umm Kulthum", "Mohamed Mounir",
         "Tamer Hosny", "Kadim Al Sahir", "Wael Kfoury", "Haifa Wehbe", "Ragheb Alama", "Assala",
         "Sherine", "Mohammed Assaf", "Balqees", "Hussain Al Jassmi", "Majid Al Mohandis",
@@ -77,7 +77,7 @@ PERSONAS: list[Persona] = [
         "Najwa Karam", "Melhem Zein", "Nassif Zeytoun", "Elyanna", "Ahmed Saad", "Diana Haddad",
         "Latifa", "Carole Samaha", "Ruby", "Mohamed Ramadan", "Hamza Namira",
     ]),
-    Persona("russian", "русский", [
+    Persona("russian", "дима", [
         "Zivert", "Monetochka", "Kino", "Mumiy Troll", "Zemfira", "Alla Pugacheva",
         "Philipp Kirkorov", "Dima Bilan", "t.A.T.u.", "Little Big", "Tima Belorusskih", "Jah Khalib",
         "Miyagi & Andy Panda", "Macan", "Egor Kreed", "Polina Gagarina", "Leningrad", "Splean",
