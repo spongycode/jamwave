@@ -6,6 +6,8 @@ A release is one tag:
 git tag v0.3.4 && git push origin v0.3.4
 ```
 
+Or from the GitHub UI: **Releases → Draft a new release → Choose a tag →** type `v0.3.4` → **Create new tag on publish** (target `main`), tick **Set as a pre-release**, and **Publish release**. Any notes written there are kept below the generated changelog. The workflow attaches the APKs and then marks it as the latest release; publishing it as a pre-release first means the download link never points at a release that doesn't have its APK yet.
+
 The tag must be on `main` and look like `vX.Y.Z` (each part 0–99). The [Release workflow](../.github/workflows/release.yml) then:
 
 1. runs the server, web and Android tests (any failure stops the release);

@@ -135,12 +135,27 @@ jobs:
           } > out/notes.md
           cat out/notes.md
 
-      - name: Create the GitHub release
+      - name: Create or complete the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/jamwave.apk "out/jamwave-v$VERSION.apk" \
-            --title "JamWave $VERSION" --notes-file out/notes.md --latest --verify-tag
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            # Created in the GitHub UI (publish it as a pre-release, so "latest" never points at a
+            # release without its APK): attach the APKs, then add the changelog above any notes
+            # written there and mark it as the latest release.
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body > out/ui-notes.md
+            if [ -s out/ui-notes.md ]; then
+              { cat out/notes.md; echo; echo "## Notes"; echo; cat out/ui-notes.md; } > out/final-notes.md
+            else
+              cp out/notes.md out/final-notes.md
+            fi
+            gh release upload "$GITHUB_REF_NAME" out/jamwave.apk "out/jamwave-v$VERSION.apk" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "JamWave $VERSION" --notes-file out/final-notes.md \
+              --draft=false --prerelease=false --latest
+          else
+            gh release create "$GITHUB_REF_NAME" out/jamwave.apk "out/jamwave-v$VERSION.apk" \
+              --title "JamWave $VERSION" --notes-file out/notes.md --latest --verify-tag
+          fi
 
       - name: Build the website
         run: |
