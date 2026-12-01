@@ -1,0 +1,35 @@
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/keystore.properties
+android/.idea/
+android/**/build/
+*.iml
+*.jks
+*.keystore
+*.apk
+
+# Python / Server
+server/__pycache__/
+server/**/__pycache__/
+server/.pytest_cache/
+server/.venv/
+server/venv/
+
+# Web player
+webapp/node_modules/
+.wrangler/
+
+# Not part of this repo:
+# - web/: the Cloudflare Pages deploy folder (built player, landing page, APK); its own private repo
+# - web-proto/: throwaway search/sync/audio-only experiments
+# - ARCHITECTURE.md: private operations notes (hosts, keys, deploy runbook); see docs/ARCHITECTURE.md
+web/
+web-proto/
+/ARCHITECTURE.md
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/

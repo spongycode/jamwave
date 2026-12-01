@@ -1,0 +1,703 @@
+package com.spongycode.jamwave.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.spongycode.jamwave.BuildConfig
+import com.spongycode.jamwave.R
+import com.spongycode.jamwave.data.AppVersionInfo
+import com.spongycode.jamwave.data.DeepLinkInvite
+import com.spongycode.jamwave.playback.AppUpdateUiState
+
+@Composable
+fun JoinScreen(
+    savedName: String,
+    initialServerUrl: String,
+    pendingInvite: DeepLinkInvite? = null,
+    isJoiningRoom: Boolean = false,
+    joinError: String? = null,
+    updateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    onClearJoinError: () -> Unit = {},
+    onClearPendingInvite: () -> Unit = {},
+    onCheckForUpdate: (serverUrl: String) -> Unit = {},
+    onStartUpdate: (AppVersionInfo) -> Unit = {},
+    onInstallUpdate: () -> Unit = {},
+    onOpenInstallSettings: () -> Unit = {},
+    onDismissUpdate: () -> Unit = {},
+    onSaveName: (String) -> Unit,
+    onCreateRoom: (serverUrl: String) -> Unit,
+    onJoinRoom: (roomCode: String, serverUrl: String) -> Unit,
+) {
+    val forceUpdateBlocking = when (updateState) {
+        is AppUpdateUiState.Available -> updateState.forced
+        is AppUpdateUiState.Downloading -> updateState.forced
+        is AppUpdateUiState.ReadyToInstall -> updateState.forced
+        is AppUpdateUiState.Error -> updateState.forced
+        else -> false
+    }
+    val showUpdateCard = updateState is AppUpdateUiState.Available ||
+        updateState is AppUpdateUiState.Downloading ||
+        updateState is AppUpdateUiState.ReadyToInstall ||
+        updateState is AppUpdateUiState.Error
+    var editingName by rememberSaveable(savedName) { mutableStateOf(savedName.isBlank()) }
+    var nameInput by rememberSaveable(savedName) { mutableStateOf(savedName) }
+    var roomCode by rememberSaveable(pendingInvite?.roomCode) {
+        mutableStateOf(pendingInvite?.roomCode.orEmpty())
+    }
+    var serverUrl by rememberSaveable(initialServerUrl, pendingInvite?.serverUrl) {
+        mutableStateOf(pendingInvite?.serverUrl ?: initialServerUrl)
+    }
+    var showServerSettings by rememberSaveable { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF131528), BgDark, BgDark),
+                ),
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.Center),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            // Minimal brand header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.size(46.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_background),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(scaleX = 1.5f, scaleY = 1.5f),
+                            )
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "JamWave",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(scaleX = 1.5f, scaleY = 1.5f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "JamWave",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = if (savedName.isBlank()) "Listen in sync, anywhere" else "Hi, $savedName",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (savedName.isBlank()) TextMuted else SyncMint,
+                        )
+                    }
+                }
+
+                if (savedName.isNotBlank() && !editingName) {
+                    Surface(
+                        color = CardDark,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier.clickable { editingName = true },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Change name",
+                            tint = TextMuted,
+                            modifier = Modifier
+                                .padding(10.dp)
+                                .size(16.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = showUpdateCard) {
+                AppUpdateCard(
+                    updateState = updateState,
+                    onStartUpdate = onStartUpdate,
+                    onInstallUpdate = onInstallUpdate,
+                    onOpenInstallSettings = onOpenInstallSettings,
+                    onDismiss = onDismissUpdate,
+                )
+            }
+
+            if (editingName) {
+                Surface(
+                    color = CardDark,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        if (pendingInvite != null) {
+                            Surface(
+                                color = AccentViolet.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Joining room ${pendingInvite.roomCode} once saved",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AccentSoft,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Cancel room invite",
+                                        tint = TextMuted,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clickable { onClearPendingInvite() },
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "What should friends call you?",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextPrimary,
+                        )
+                        MinimalInputField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it },
+                            placeholder = "Enter your name",
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Done,
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (nameInput.isNotBlank()) {
+                                        onSaveName(nameInput)
+                                        editingName = false
+                                    }
+                                },
+                            ),
+                        )
+                        Button(
+                            onClick = {
+                                onSaveName(nameInput)
+                                editingName = false
+                            },
+                            enabled = nameInput.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                        ) {
+                            Text("Continue", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            } else {
+                Surface(
+                    color = CardDark,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Start a session",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = "Instant room with auto-generated code",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                            )
+                        }
+
+                        Button(
+                            onClick = { onCreateRoom(serverUrl) },
+                            enabled = !isJoiningRoom && !forceUpdateBlocking,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Create Room",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSubtle)
+                            Text(
+                                text = "or join",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                            )
+                            HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSubtle)
+                        }
+
+                        // Unified pill room-code input + inline join button
+                        Surface(
+                            color = CardElevated,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (roomCode.isEmpty()) {
+                                        Text(
+                                            text = "Enter room code (e.g. JAM42X)",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextMuted,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = roomCode,
+                                        onValueChange = { input ->
+                                            roomCode = input.uppercase().filter { it.isLetterOrDigit() }.take(8)
+                                            if (joinError != null) onClearJoinError()
+                                        },
+                                        singleLine = true,
+                                        cursorBrush = SolidColor(AccentSoft),
+                                        textStyle = TextStyle(
+                                            color = TextPrimary,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 1.5.sp,
+                                        ),
+                                        keyboardOptions = KeyboardOptions(
+                                            capitalization = KeyboardCapitalization.Characters,
+                                            imeAction = ImeAction.Go,
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onGo = {
+                                                if (roomCode.isNotBlank() && !isJoiningRoom && !forceUpdateBlocking) {
+                                                    onJoinRoom(roomCode, serverUrl)
+                                                }
+                                            },
+                                        ),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { onJoinRoom(roomCode, serverUrl) },
+                                    enabled = roomCode.isNotBlank() && !isJoiningRoom && !forceUpdateBlocking,
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (roomCode.isNotBlank() && !isJoiningRoom && !forceUpdateBlocking) {
+                                                AccentViolet
+                                            } else {
+                                                BorderSubtle.copy(alpha = 0.4f)
+                                            },
+                                        ),
+                                ) {
+                                    if (isJoiningRoom) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = "Join room",
+                                            tint = if (roomCode.isNotBlank()) Color.White else TextMuted,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        AnimatedVisibility(visible = joinError != null) {
+                            Text(
+                                text = joinError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DangerRose,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Minimal server footer
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showServerSettings = !showServerSettings }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = "Sync server • ${serverUrl.removePrefix("http://").removePrefix("https://")}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showServerSettings) {
+                        MinimalInputField(
+                            value = serverUrl,
+                            onValueChange = { serverUrl = it },
+                            placeholder = "https://140-238-245-51.sslip.io",
+                        )
+                    }
+
+                    val versionFooterText = when (updateState) {
+                        AppUpdateUiState.Checking -> "v${BuildConfig.VERSION_NAME} • Checking updates..."
+                        AppUpdateUiState.UpToDate -> "v${BuildConfig.VERSION_NAME} • Up to date"
+                        else -> "v${BuildConfig.VERSION_NAME} • Check updates"
+                    }
+                    Text(
+                        text = versionFooterText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (updateState is AppUpdateUiState.UpToDate) SyncMint else TextMuted.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(enabled = updateState !is AppUpdateUiState.Checking) {
+                                onCheckForUpdate(serverUrl)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppUpdateCard(
+    updateState: AppUpdateUiState,
+    onStartUpdate: (AppVersionInfo) -> Unit,
+    onInstallUpdate: () -> Unit,
+    onOpenInstallSettings: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        color = CardDark,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (updateState) {
+                is AppUpdateUiState.Available -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdateAlt,
+                            contentDescription = null,
+                            tint = AccentSoft,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Update available • v${updateState.info.latestVersionName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                    }
+                    if (updateState.info.notes.isNotBlank()) {
+                        Text(
+                            text = updateState.info.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                    if (updateState.forced) {
+                        Text(
+                            text = "Required update for this sync server version.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = WarnAmber,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!updateState.forced) {
+                            TextButton(onClick = onDismiss) {
+                                Text("Later", color = TextMuted)
+                            }
+                        }
+                        Button(
+                            onClick = { onStartUpdate(updateState.info) },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                        ) {
+                            Text("Update", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                is AppUpdateUiState.Downloading -> {
+                    val pct = (updateState.progress * 100f).toInt().coerceIn(0, 100)
+                    Text(
+                        text = "Downloading v${updateState.info.latestVersionName}... $pct%",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        color = AccentViolet,
+                        trackColor = BorderSubtle,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                    )
+                }
+
+                is AppUpdateUiState.ReadyToInstall -> {
+                    Text(
+                        text = if (updateState.needsInstallPermission) {
+                            "Allow JamWave to install updates"
+                        } else {
+                            "Ready to install v${updateState.info.latestVersionName}"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    if (updateState.needsInstallPermission) {
+                        Text(
+                            text = "Enable \"Allow from this source\" in Settings, then return to continue updating.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!updateState.forced) {
+                            TextButton(onClick = onDismiss) {
+                                Text("Later", color = TextMuted)
+                            }
+                        }
+                        Button(
+                            onClick = if (updateState.needsInstallPermission) {
+                                onOpenInstallSettings
+                            } else {
+                                onInstallUpdate
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                        ) {
+                            Text(
+                                text = if (updateState.needsInstallPermission) "Open Settings" else "Install",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                is AppUpdateUiState.Error -> {
+                    Text(
+                        text = updateState.message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DangerRose,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!updateState.forced) {
+                            TextButton(onClick = onDismiss) {
+                                Text("Dismiss", color = TextMuted)
+                            }
+                        }
+                        val info = updateState.info
+                        if (info != null) {
+                            Button(
+                                onClick = { onStartUpdate(info) },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            ) {
+                                Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    Surface(
+        color = CardElevated,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextMuted,
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                cursorBrush = SolidColor(AccentSoft),
+                textStyle = TextStyle(
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                ),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}

@@ -1,0 +1,211 @@
+import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import * as s from '../store';
+import type { Track } from '../lib/protocol';
+import { Icon } from './icons';
+import { Thumb, formatDuration, vibrate } from './common';
+
+const SWIPE_THRESHOLD = 0.36;
+const FLING_PX_PER_MS = 0.6;
+
+/** Swipe right-to-left past 36% (or fling) to delete, like the Android SwipeToDismissBox. */
+function SwipeLeft({ onDelete, disabled, children }: { onDelete: () => void; disabled: boolean; children: ComponentChildren }) {
+  const [dx, setDx] = useState(0);
+  const [gone, setGone] = useState(false);
+  const g = useRef<{ x: number; y: number; t: number; mode: 'idle' | 'swipe' | 'scroll'; width: number } | null>(null);
+
+  const progress = g.current ? Math.min(1, -dx / (g.current.width * SWIPE_THRESHOLD)) : 0;
+  const intensity = Math.min(0.9, Math.max(0.28, 0.28 + 0.62 * progress));
+  return (
+    <div
+      class="swipe"
+      onPointerDown={(e) => {
+        if (disabled || e.button !== 0 || (e.target as HTMLElement).closest('.drag-handle, .add-btn')) return;
+        g.current = { x: e.clientX, y: e.clientY, t: performance.now(), mode: 'idle', width: e.currentTarget.offsetWidth };
+      }}
+      onPointerMove={(e) => {
+        const st = g.current;
+        if (!st || st.mode === 'scroll') return;
+        const mx = e.clientX - st.x, my = e.clientY - st.y;
+        if (st.mode === 'idle') {
+          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { st.mode = 'scroll'; return; }
+          if (mx < -10 && Math.abs(mx) > Math.abs(my)) { st.mode = 'swipe'; e.currentTarget.setPointerCapture(e.pointerId); }
+          else return;
+        }
+        setDx(Math.min(0, mx));
+      }}
+      onPointerUp={(e) => {
+        const st = g.current;
+        g.current = null;
+        if (!st || st.mode !== 'swipe') return;
+        const mx = Math.min(0, e.clientX - st.x);
+        const velocity = -mx / Math.max(1, performance.now() - st.t);
+        if (-mx > st.width * SWIPE_THRESHOLD || (velocity > FLING_PX_PER_MS && -mx > 40)) {
+          setGone(true);
+          setDx(-st.width);
+          setTimeout(onDelete, 160);
+        } else setDx(0);
+      }}
+      onPointerCancel={() => { g.current = null; setDx(0); }}
+      onClickCapture={(e) => { if (dx !== 0 || gone) { e.stopPropagation(); e.preventDefault(); } }}
+    >
+      {dx < 0 && (
+        <div class="swipe-bg" style={{ background: `linear-gradient(to right, #280D14, rgba(244, 63, 94, ${intensity}))` }}>
+          Remove <Icon name="delete" />
+        </div>
+      )}
+      <div style={{ transform: `translateX(${dx}px)`, transition: g.current ? 'none' : 'transform 0.18s ease-out', opacity: gone ? 0 : 1 }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+interface DragState { id: string; startY: number; dy: number; from: number; order: Track[]; rowH: number }
+
+export function UpNext() {
+  const r = s.room.value;
+  const queue = r?.queue ?? [];
+  const currentId = s.track.value?.queueItemId;
+  const sugg = s.suggestions.value;
+  const auto = s.autoplay.value;
+  const loadingSugg = s.isLoadingSuggestions.value;
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const dragRef = useRef<DragState | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // While dragging, render the local order; server updates apply again on drop.
+  const display = drag ? drag.order : queue;
+  const n = queue.length;
+  const countLabel = n > 1 ? `${n} tracks • swipe left to delete` : n === 1 ? '1 track • swipe left to delete' : '0 tracks';
+  const showSugg = (n > 0 && sugg.length > 0) || loadingSugg || auto;
+
+  const startDrag = (e: PointerEvent, t: Track, index: number) => {
+    if (n < 2) return;
+    e.preventDefault();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const row = (e.currentTarget as HTMLElement).closest('.swipe') as HTMLElement;
+    const gap = 8;
+    const st = { id: t.queueItemId, startY: e.clientY, dy: 0, from: index, order: [...queue], rowH: row.offsetHeight + gap };
+    dragRef.current = st;
+    setDrag(st);
+    vibrate(15);
+  };
+  const moveDrag = (e: PointerEvent) => {
+    const st = dragRef.current;
+    if (!st) return;
+    let dy = e.clientY - st.startY;
+    let order = st.order;
+    const idx = order.findIndex((x) => x.queueItemId === st.id);
+    // Swap with a neighbour once the dragged row's centre passes theirs.
+    if (dy > st.rowH / 2 && idx < order.length - 1) {
+      order = [...order]; [order[idx], order[idx + 1]] = [order[idx + 1], order[idx]];
+      dy -= st.rowH; st.startY += st.rowH; vibrate(5);
+    } else if (dy < -st.rowH / 2 && idx > 0) {
+      order = [...order]; [order[idx], order[idx - 1]] = [order[idx - 1], order[idx]];
+      dy += st.rowH; st.startY -= st.rowH; vibrate(5);
+    }
+    const next = { ...st, dy, order };
+    dragRef.current = next;
+    setDrag(next);
+  };
+  const endDrag = (cancel: boolean) => {
+    const st = dragRef.current;
+    dragRef.current = null;
+    setDrag(null);
+    if (!st || cancel) return;
+    const to = st.order.findIndex((x) => x.queueItemId === st.id);
+    if (to !== st.from) s.moveTrack(st.id, to);
+  };
+
+  return (
+    <section class="queue" aria-label="Up Next">
+      <div class="queue-head">
+        <h2 class="t-title-m" style={{ margin: 0 }}>Up Next</h2>
+        <span class="t-label-s muted">{countLabel}</span>
+      </div>
+      {n === 0 && sugg.length === 0 && !loadingSugg ? (
+        <div class="empty t-body-s">Tap Search above to add your first song</div>
+      ) : (
+        <div class="queue-list" ref={listRef}>
+          {display.map((t, i) => {
+            const isCurrent = t.queueItemId === currentId;
+            const isDragging = drag?.id === t.queueItemId;
+            return (
+              <div key={t.queueItemId} style={isDragging ? { transform: `translateY(${drag!.dy}px) scale(1.02)`, zIndex: 2, position: 'relative' } : { transition: drag ? 'transform 0.15s' : undefined }}>
+                <SwipeLeft disabled={!!drag} onDelete={() => s.removeTrack(t.queueItemId)}>
+                  <div
+                    class={`row press ${isCurrent ? 'current' : ''} ${isDragging ? 'dragging' : ''}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={() => { if (!drag) s.selectTrack(t.queueItemId); }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') s.selectTrack(t.queueItemId);
+                      if (e.key === 'Delete' || e.key === 'Backspace') s.removeTrack(t.queueItemId);
+                      if (e.altKey && e.key === 'ArrowUp' && i > 0) s.moveTrack(t.queueItemId, i - 1);
+                      if (e.altKey && e.key === 'ArrowDown' && i < n - 1) s.moveTrack(t.queueItemId, i + 1);
+                    }}
+                  >
+                    <Thumb src={t.thumbnailUrl} videoId={t.videoId} />
+                    <div class="row-text">
+                      <div class="row-title t-body ellipsis">{t.title}</div>
+                      <div class="t-label-s muted ellipsis">{t.artist} • {t.addedBy}</div>
+                    </div>
+                    <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>
+                    {n > 1 && (
+                      <span
+                        class="drag-handle"
+                        aria-label="Hold and drag to reorder (Alt+Arrow keys)"
+                        onPointerDown={(e) => startDrag(e, t, i)}
+                        onPointerMove={moveDrag}
+                        onPointerUp={() => endDrag(false)}
+                        onPointerCancel={() => endDrag(true)}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Icon name="drag" />
+                      </span>
+                    )}
+                  </div>
+                </SwipeLeft>
+              </div>
+            );
+          })}
+
+          {showSugg && (
+            <>
+              <div class="sugg-head">
+                <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                  <div class="t-title-s">Suggested</div>
+                  <div class="t-label-s muted ellipsis">{auto ? 'Plays after queue • swipe left to remove' : 'Autoplay off • swipe left to remove'}</div>
+                </div>
+                <button class={`pill autoplay-pill press ${auto ? 'on' : ''}`} onClick={() => s.setAutoplay(!auto)} aria-label={auto ? 'Turn off autoplay' : 'Turn on autoplay'} aria-pressed={auto}>
+                  <span style={{ fontSize: 13, display: 'flex' }}><Icon name="infinity" /></span>
+                  {auto ? 'Autoplay ON' : 'Autoplay OFF'}
+                </button>
+              </div>
+              {loadingSugg && sugg.length === 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0' }} class="t-body-s muted">
+                  <span class="spinner" style={{ width: 16, height: 16, color: 'var(--accent)' }} /> Finding similar songs...
+                </div>
+              )}
+              {sugg.map((t) => (
+                <SwipeLeft key={`sugg-${t.videoId}`} disabled={!!drag} onDelete={() => s.dismissSuggestion(t)}>
+                  <div class="row sugg press" role="button" tabIndex={0} onClick={() => s.promoteSuggestion(t, true)} onKeyDown={(e) => { if (e.key === 'Enter') s.promoteSuggestion(t, true); }}>
+                    <Thumb src={t.thumbnailUrl} videoId={t.videoId} />
+                    <div class="row-text">
+                      <div class="row-title t-body ellipsis">{t.title}</div>
+                      <div class="t-label-s muted ellipsis">{t.artist}</div>
+                    </div>
+                    {t.durationMs > 0 && <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>}
+                    <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.promoteSuggestion(t, false); }} aria-label="Add suggested song"><Icon name="add" /></button>
+                  </div>
+                </SwipeLeft>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

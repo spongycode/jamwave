@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'preact/hooks';
+import * as s from '../store';
+import { DEFAULT_SERVER_URL } from '../lib/links';
+import { Icon } from './icons';
+
+const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+
+export function JoinScreen() {
+  const savedName = s.displayName.value;
+  const invite = s.pendingInvite.value;
+  const [editingName, setEditingName] = useState(!savedName.trim());
+  const [nameInput, setNameInput] = useState(savedName);
+  const [code, setCode] = useState(invite?.roomCode ?? '');
+  const [showServer, setShowServer] = useState(false);
+  const joining = s.isJoining.value;
+  const joinError = s.joinError.value;
+  const saved = s.savedRoom();
+  // Re-render when the saved room goes stale so the Rejoin banner disappears on its own.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!saved) return;
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, saved.expiresAt - Date.now()) + 50);
+    return () => clearTimeout(t);
+  }, [saved?.expiresAt]);
+
+  const commitName = () => {
+    if (!nameInput.trim()) return;
+    s.saveDisplayName(nameInput);
+    setEditingName(false);
+    // Invite flow: after naming yourself, go straight into the room (this tap unlocks audio).
+    if (invite) s.joinRoom(invite.roomCode);
+  };
+  const canJoin = !!code.trim() && !joining;
+
+  return (
+    <div class="join-wrap">
+    <main class="join">
+      <header class="brand">
+        <div class="brand-left">
+          <img class="logo" src="/favicon.svg" alt="JamWave" width={46} height={46} />
+          <div>
+            <h1 class="t-headline" style={{ margin: 0 }}>JamWave</h1>
+            {savedName.trim()
+              ? <div class="t-body-s" style={{ color: 'var(--mint)' }}>Hi, {savedName}</div>
+              : <div class="t-body-s muted">Listen in sync, anywhere</div>}
+          </div>
+        </div>
+        {savedName.trim() && !editingName && (
+          <button class="circle-btn press" style={{ padding: 10, fontSize: 16 }} onClick={() => { setNameInput(savedName); setEditingName(true); }} aria-label="Change name">
+            <Icon name="edit" />
+          </button>
+        )}
+      </header>
+
+      {editingName ? (
+        <section class="card" style={{ gap: 16 }}>
+          {invite && (
+            <div class="invite-banner">
+              <span class="t-label">Joining room {invite.roomCode} once saved</span>
+              <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={() => { s.pendingInvite.value = null; setCode(''); }} aria-label="Cancel room invite">
+                <Icon name="close" />
+              </button>
+            </div>
+          )}
+          <h2 class="t-title-m" style={{ margin: 0 }}>What should friends call you?</h2>
+          <input
+            class="input"
+            placeholder="Enter your name"
+            value={nameInput}
+            maxLength={32}
+            autocapitalize="words"
+            enterkeyhint="done"
+            autoFocus
+            onInput={(e) => setNameInput(e.currentTarget.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') commitName(); }}
+          />
+          <button class="btn-primary press" style={{ height: 52 }} disabled={!nameInput.trim()} onClick={commitName}>Continue</button>
+        </section>
+      ) : (
+        <section class="card" style={{ gap: 18 }}>
+          {saved && (
+            <button class="invite-banner press" style={{ width: '100%' }} onClick={() => s.rejoinSaved()}>
+              <span class="t-label">Rejoin room {saved.code}</span>
+              <Icon name="arrowForward" />
+            </button>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 class="t-title-m" style={{ margin: 0 }}>Start a session</h2>
+            <div class="t-body-s muted">Instant room with auto-generated code</div>
+          </div>
+          <button class="btn-primary press t-title-m" style={{ height: 54, color: '#fff' }} disabled={joining} onClick={() => s.createRoom()}>
+            <span style={{ fontSize: 20, display: 'flex' }}><Icon name="add" /></span>
+            Create Room
+          </button>
+          <div class="divider t-label-s muted">or join</div>
+          <div class="code-pill">
+            <input
+              placeholder="Enter room code (e.g. JAM42X)"
+              value={code}
+              autocapitalize="characters"
+              autocomplete="off"
+              spellcheck={false}
+              enterkeyhint="go"
+              aria-label="Room code"
+              onInput={(e) => {
+                const v = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+                e.currentTarget.value = v;
+                setCode(v);
+                if (s.joinError.value) s.joinError.value = null;
+              }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && canJoin) s.joinRoom(code); }}
+            />
+            <button class="code-go press" disabled={!canJoin} onClick={() => s.joinRoom(code)} aria-label="Join room">
+              {joining ? <span class="spinner" style={{ color: '#fff' }} /> : <Icon name="arrowForward" />}
+            </button>
+          </div>
+          {joinError && <div class="t-body-s" style={{ color: 'var(--rose)', padding: '0 4px' }} role="alert">{joinError}</div>}
+        </section>
+      )}
+
+      {!editingName && (
+        <footer class="footer">
+          {isAndroid && (
+            <a class="app-cta press" href="/" style={{ width: '100%' }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span style={{ fontSize: 20, color: 'var(--mint)', display: 'flex' }}><Icon name="android" /></span>
+                <span>
+                  <span class="t-title-s" style={{ display: 'block' }}>Get the Android app</span>
+                  <span class="t-label-s muted">Background play, lock-screen controls, tighter sync</span>
+                </span>
+              </span>
+              <Icon name="arrowForward" />
+            </a>
+          )}
+          <button class="pill press t-label-s" onClick={() => setShowServer(!showServer)} aria-expanded={showServer}>
+            <span style={{ fontSize: 14, display: 'flex' }}><Icon name="tune" /></span>
+            Sync server • {s.serverUrl.value.replace(/^https?:\/\//, '')}
+          </button>
+          {showServer && (
+            <input
+              class="input"
+              placeholder={DEFAULT_SERVER_URL}
+              value={s.serverUrl.value}
+              autocapitalize="off"
+              autocomplete="off"
+              spellcheck={false}
+              aria-label="Sync server URL"
+              onInput={(e) => s.setServerUrl(e.currentTarget.value)}
+            />
+          )}
+          <span class="web-badge t-label-s">Web player • beta</span>
+        </footer>
+      )}
+    </main>
+    </div>
+  );
+}

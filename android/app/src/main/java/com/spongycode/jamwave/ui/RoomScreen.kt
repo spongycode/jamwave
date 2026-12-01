@@ -1,0 +1,2651 @@
+package com.spongycode.jamwave.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Fill
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
+import coil.compose.AsyncImage
+import com.spongycode.jamwave.data.DeepLinkParser
+import com.spongycode.jamwave.data.LyricLine
+import com.spongycode.jamwave.data.LyricsRepository
+import com.spongycode.jamwave.data.MemberDto
+import com.spongycode.jamwave.data.SearchFilter
+import com.spongycode.jamwave.data.TrackDto
+import com.spongycode.jamwave.playback.ConnectionState
+import com.spongycode.jamwave.playback.JamWaveCoordinator
+import com.spongycode.jamwave.playback.JamWaveUiState
+import java.util.Locale
+
+@Composable
+fun RoomScreen(
+    uiState: JamWaveUiState,
+    onLeave: () -> Unit,
+) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var activeSnackbarJob by remember { mutableStateOf<Job?>(null) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var renameDialogOpen by remember { mutableStateOf(false) }
+    var shareDialogOpen by remember { mutableStateOf(false) }
+    var lyricsVisible by remember { mutableStateOf(true) }
+    var lyricsFullscreen by remember { mutableStateOf(false) }
+    var searchInput by remember { mutableStateOf(uiState.searchQuery) }
+    var queuedRecently by remember { mutableStateOf(setOf<String>()) }
+
+    LaunchedEffect(uiState.roomCode) {
+        shareDialogOpen = false
+        renameDialogOpen = false
+        searchExpanded = false
+        lyricsFullscreen = false
+    }
+
+    val currentTrack = uiState.roomState?.currentTrack
+    LaunchedEffect(lyricsVisible, lyricsFullscreen, currentTrack?.queueItemId) {
+        if (currentTrack == null) {
+            lyricsFullscreen = false
+            JamWaveCoordinator.ensureLyricsLoaded(null)
+        } else if (lyricsVisible || lyricsFullscreen) {
+            JamWaveCoordinator.ensureLyricsLoaded(currentTrack)
+        }
+    }
+
+    fun showStyledToast(
+        message: String,
+        actionLabel: String? = null,
+        timeoutMs: Long = 2400L,
+        onAction: (() -> Unit)? = null,
+    ) {
+        activeSnackbarJob?.cancel()
+        snackbarHostState.currentSnackbarData?.dismiss()
+        activeSnackbarJob = coroutineScope.launch {
+            val result = withTimeoutOrNull(timeoutMs) {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = actionLabel,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                onAction?.invoke()
+            } else {
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        JamWaveCoordinator.toastEvents.collect { msg ->
+            showStyledToast(message = msg)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        JamWaveCoordinator.undoDeleteEvents.collect { event ->
+            showStyledToast(
+                message = "Removed ${event.track.title}",
+                actionLabel = "UNDO",
+                timeoutMs = 4000L,
+                onAction = { JamWaveCoordinator.undoRemoveTrack(event) },
+            )
+        }
+    }
+
+    BackHandler(enabled = searchExpanded) {
+        focusManager.clearFocus()
+        searchExpanded = false
+    }
+
+    BackHandler(enabled = lyricsFullscreen && !searchExpanded) {
+        lyricsFullscreen = false
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF131629), BgDark, BgDark),
+                ),
+            ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            RoomTopBar(
+                uiState = uiState,
+                onShareClick = { shareDialogOpen = true },
+                onRenameClick = { renameDialogOpen = true },
+                onLeave = onLeave,
+            )
+
+            ListenersStrip(
+                members = uiState.roomState?.members.orEmpty(),
+                selfClientId = JamWaveCoordinator.clientId,
+                roomCode = uiState.roomCode,
+                activeQueueItemId = currentTrack?.queueItemId,
+                transientErrorOrNotice = resolveTransientNotice(uiState),
+                isError = uiState.audioLoadError != null || uiState.connectionError != null,
+            )
+
+            PlayerStage(
+                uiState = uiState,
+                lyricsVisible = lyricsVisible,
+                onToggleLyrics = { lyricsVisible = !lyricsVisible },
+            )
+
+            AnimatedVisibility(visible = lyricsVisible && currentTrack != null) {
+                InlineLyricsCard(
+                    uiState = uiState,
+                    onSeekToMs = { posMs -> JamWaveCoordinator.commitSeek(posMs) },
+                    onSyncToLine = { line ->
+                        val offset = JamWaveCoordinator.syncLyricsToLine(line)
+                        showStyledToast(message = "Lyrics synced (${formatOffsetLabel(offset)})")
+                    },
+                    onExpand = { lyricsFullscreen = true },
+                    onHide = { lyricsVisible = false },
+                )
+            }
+
+            // Spacious search pill — tapping expands full-screen search overlay
+            SearchLauncherPill(
+                query = searchInput,
+                onClick = { searchExpanded = true },
+            )
+
+            UpNextQueueList(
+                queue = uiState.roomState?.queue.orEmpty(),
+                activeQueueItemId = currentTrack?.queueItemId,
+                suggestions = uiState.effectiveSuggestions,
+                autoplayEnabled = uiState.effectiveAutoplay,
+                isLoadingSuggestions = uiState.isLoadingSuggestions,
+                onToggleAutoplay = { enabled -> JamWaveCoordinator.setAutoplay(enabled) },
+                onQueueSuggestion = { track -> JamWaveCoordinator.promoteSuggestion(track, playNow = false) },
+                onPlaySuggestion = { track -> JamWaveCoordinator.promoteSuggestion(track, playNow = true) },
+                onDismissSuggestion = { track -> JamWaveCoordinator.dismissSuggestion(track) },
+                onSelect = { JamWaveCoordinator.selectTrack(it.queueItemId) },
+                onRemove = { JamWaveCoordinator.removeTrack(it.queueItemId) },
+                onMove = { queueItemId, toIndex -> JamWaveCoordinator.moveTrack(queueItemId, toIndex) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = lyricsFullscreen && currentTrack != null,
+            enter = fadeIn() + slideInVertically { it / 12 },
+            exit = fadeOut() + slideOutVertically { it / 12 },
+        ) {
+            FullScreenLyricsOverlay(
+                uiState = uiState,
+                onSeekToMs = { posMs -> JamWaveCoordinator.commitSeek(posMs) },
+                onSyncToLine = { line ->
+                    val offset = JamWaveCoordinator.syncLyricsToLine(line)
+                    showStyledToast(message = "Lyrics synced (${formatOffsetLabel(offset)})")
+                },
+                onAdjustOffset = { deltaMs -> JamWaveCoordinator.adjustLyricsOffset(deltaMs) },
+                onResetOffset = { JamWaveCoordinator.resetLyricsOffset() },
+                onTogglePlayPause = { JamWaveCoordinator.togglePlayPause() },
+                onSeekByDelta = { deltaMs -> JamWaveCoordinator.seekByDelta(deltaMs) },
+                onClose = { lyricsFullscreen = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = searchExpanded,
+            enter = fadeIn() + slideInVertically { it / 12 },
+            exit = fadeOut() + slideOutVertically { it / 12 },
+        ) {
+            FullScreenSearchOverlay(
+                query = searchInput,
+                uiState = uiState,
+                queuedVideoIds = queuedRecently,
+                onQueryChange = { newText ->
+                    searchInput = newText
+                    JamWaveCoordinator.searchSongs(newText, immediate = false)
+                },
+                onImmediateSearch = {
+                    focusManager.clearFocus()
+                    JamWaveCoordinator.searchSongs(searchInput, immediate = true)
+                },
+                onClear = {
+                    searchInput = ""
+                    JamWaveCoordinator.searchSongs("", immediate = true)
+                },
+                onClose = {
+                    focusManager.clearFocus()
+                    searchExpanded = false
+                },
+                onQueue = { track ->
+                    queuedRecently = queuedRecently + track.videoId
+                    JamWaveCoordinator.addTrack(track, playNow = false)
+                },
+                onPlayNow = { track ->
+                    JamWaveCoordinator.addTrack(track, playNow = true)
+                    searchInput = ""
+                    JamWaveCoordinator.searchSongs("", immediate = true)
+                    focusManager.clearFocus()
+                    searchExpanded = false
+                },
+            )
+        }
+
+        if (shareDialogOpen) {
+            val inviteUrl = DeepLinkParser.buildShareInviteUrl(
+                serverUrl = uiState.serverUrl,
+                roomCode = uiState.roomCode,
+                webBaseUrl = com.spongycode.jamwave.BuildConfig.DEFAULT_WEB_URL,
+            )
+            ShareRoomDialog(
+                roomCode = uiState.roomCode,
+                inviteUrl = inviteUrl,
+                onDismiss = { shareDialogOpen = false },
+                onCopyCode = {
+                    copyRoomCode(context, uiState.roomCode)
+                    shareDialogOpen = false
+                    showStyledToast(message = "Copied room code ${uiState.roomCode}")
+                },
+                onShareLink = {
+                    shareDialogOpen = false
+                    shareRoomInvite(context, uiState.roomCode, inviteUrl)
+                },
+            )
+        }
+
+        if (renameDialogOpen) {
+            RenameDialog(
+                currentName = uiState.displayName,
+                onDismiss = { renameDialogOpen = false },
+                onSave = { newName ->
+                    val clean = newName.trim().take(32)
+                    val changed = clean.isNotEmpty() && clean != uiState.displayName
+                    if (changed) {
+                        JamWaveCoordinator.renameInRoom(clean)
+                    }
+                    renameDialogOpen = false
+                    if (changed) {
+                        showStyledToast(message = "Renamed to $clean")
+                    }
+                },
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) { data ->
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardElevated,
+                border = BorderStroke(1.dp, BorderSubtle),
+                shadowElevation = 6.dp,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = if (data.visuals.actionLabel != null) 6.dp else 16.dp,
+                            top = 12.dp,
+                            bottom = 12.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    data.visuals.actionLabel?.let { label ->
+                        TextButton(onClick = { data.performAction() }) {
+                            Text(
+                                text = label,
+                                color = SyncMint,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchLauncherPill(
+    query: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = CardDark,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = "Open search",
+                tint = AccentSoft,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = if (query.isBlank()) "Search any song, artist..." else query,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (query.isBlank()) TextMuted else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FullScreenSearchOverlay(
+    query: String,
+    uiState: JamWaveUiState,
+    queuedVideoIds: Set<String>,
+    onQueryChange: (String) -> Unit,
+    onImmediateSearch: () -> Unit,
+    onClear: () -> Unit,
+    onClose: () -> Unit,
+    onQueue: (TrackDto) -> Unit,
+    onPlayNow: (TrackDto) -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgDark)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Surface(
+                color = CardDark,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.clickable(onClick = onClose),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back to room",
+                    tint = TextPrimary,
+                    modifier = Modifier
+                        .padding(11.dp)
+                        .size(20.dp),
+                )
+            }
+
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = AccentSoft,
+                        modifier = Modifier.size(19.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = "Search any song, artist...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            cursorBrush = SolidColor(AccentSoft),
+                            textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { onImmediateSearch() }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                        )
+                    }
+
+                    // Keep slot dimensions fixed so showing/hiding Clear never shifts bar height.
+                    Box(
+                        modifier = Modifier.size(28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (query.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onClear)
+                                    .padding(4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SearchFilter.entries.forEach { filter ->
+                    val selected = uiState.searchFilter == filter
+                    Surface(
+                        color = if (selected) AccentViolet.copy(alpha = 0.22f) else CardDark,
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) AccentViolet else BorderSubtle,
+                        ),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { JamWaveCoordinator.setSearchFilter(filter) },
+                    ) {
+                        Text(
+                            text = filter.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) AccentSoft else TextMuted,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = if (uiState.searchFilter == SearchFilter.SONGS) {
+                    "Official audio tracks"
+                } else {
+                    "Music videos & mixes"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+            )
+        }
+
+        if (uiState.isSearching) {
+            LinearProgressIndicator(
+                color = AccentViolet,
+                trackColor = CardElevated,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .clip(CircleShape),
+            )
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            SearchResultsList(
+                query = query,
+                uiState = uiState,
+                queuedVideoIds = queuedVideoIds,
+                onQueue = onQueue,
+                onPlayNow = onPlayNow,
+            )
+        }
+
+        // Keep a slim mini-player anchored at the bottom while searching
+        uiState.roomState?.currentTrack?.let { active ->
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onClose),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AsyncImage(
+                        model = active.thumbnailUrl,
+                        contentDescription = active.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CardElevated),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = active.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = active.artist,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = { JamWaveCoordinator.togglePlayPause() },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.roomState.status == "PLAYING") {
+                                Icons.Rounded.Pause
+                            } else {
+                                Icons.Rounded.PlayArrow
+                            },
+                            contentDescription = "Play or Pause",
+                            tint = TextPrimary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoomTopBar(
+    uiState: JamWaveUiState,
+    onShareClick: () -> Unit,
+    onRenameClick: () -> Unit,
+    onLeave: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Surface(
+            color = CardDark,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.clickable(onClick = onShareClick),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = uiState.roomCode,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.2.sp,
+                    color = TextPrimary,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = "Share room",
+                    tint = TextMuted,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val (dotColor, statusText) = when {
+                uiState.connectionState == ConnectionState.CONNECTING ->
+                    WarnAmber to uiState.displayName.ifBlank { "Connecting" }
+                uiState.connectionState == ConnectionState.DISCONNECTED ->
+                    DangerRose to uiState.displayName.ifBlank { "Offline" }
+                uiState.clockSynced ->
+                    SyncMint to uiState.displayName
+                else ->
+                    WarnAmber to uiState.displayName
+            }
+
+            Surface(
+                color = CardDark,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.clickable(onClick = onRenameClick),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextPrimary,
+                    )
+                }
+            }
+
+            Surface(
+                color = CardDark,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.clickable(onClick = onLeave),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
+                    contentDescription = "Leave room",
+                    tint = TextMuted,
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenersStrip(
+    members: List<MemberDto>,
+    selfClientId: String,
+    roomCode: String,
+    activeQueueItemId: String?,
+    transientErrorOrNotice: String?,
+    isError: Boolean,
+) {
+    val otherMembers = remember(members, selfClientId) {
+        members.filter { it.clientId != selfClientId }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (otherMembers.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(otherMembers, key = { it.clientId }) { member ->
+                    val ready = activeQueueItemId == null || member.readyForItemId == activeQueueItemId
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(CardDark.copy(alpha = 0.7f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(if (ready) SyncMint else WarnAmber),
+                        )
+                        Text(
+                            text = member.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                        )
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = "Only you here • share $roomCode",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+            )
+        }
+
+        if (transientErrorOrNotice != null) {
+            Text(
+                text = transientErrorOrNotice,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isError) DangerRose else TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerStage(
+    uiState: JamWaveUiState,
+    lyricsVisible: Boolean,
+    onToggleLyrics: () -> Unit,
+) {
+    val room = uiState.roomState
+    val track = room?.currentTrack
+    val durationMs = (uiState.localPlayerDurationMs.takeIf { it > 0L } ?: track?.durationMs ?: 0L)
+        .coerceAtLeast(1L)
+
+    var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(0f) }
+
+    val displayedPosMs = if (isDragging) {
+        (dragFraction * durationMs).toLong()
+    } else {
+        uiState.localPlayerPositionMs.coerceIn(0L, durationMs)
+    }
+    val progress = if (isDragging) {
+        dragFraction
+    } else {
+        (displayedPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    }
+
+    Surface(
+        color = CardDark,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 15.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                VinylArtworkDisc(
+                    track = track,
+                    isSpinning = track != null && room.status == "PLAYING" && !uiState.isBufferingAudio,
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = track?.title ?: "Nothing playing",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track?.artist ?: "Search a song below to start",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (room?.status == "BUFFERING" || uiState.isBufferingAudio) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = null,
+                                tint = WarnAmber,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "Buffering & syncing...",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = WarnAmber,
+                            )
+                        }
+                    }
+                }
+
+                if (track != null) {
+                    Surface(
+                        color = if (lyricsVisible) AccentViolet.copy(alpha = 0.22f) else CardElevated,
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (lyricsVisible) AccentViolet else BorderSubtle,
+                        ),
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .semantics {
+                                contentDescription = if (lyricsVisible) "Hide lyrics" else "Show lyrics"
+                            }
+                            .clickable(onClick = onToggleLyrics),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            SpotifyLyricsIcon(
+                                active = lyricsVisible,
+                                tint = if (lyricsVisible) AccentSoft else TextMuted,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                MinimalScrubber(
+                    progress = progress,
+                    enabled = track != null,
+                    isDragging = isDragging,
+                    onScrubStart = { fraction ->
+                        isDragging = true
+                        dragFraction = fraction
+                        JamWaveCoordinator.notifySeeking(true)
+                    },
+                    onScrubMove = { fraction ->
+                        dragFraction = fraction
+                    },
+                    onScrubEnd = { fraction ->
+                        isDragging = false
+                        JamWaveCoordinator.commitSeek((fraction * durationMs).toLong())
+                    },
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatDuration(displayedPosMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (isDragging) AccentSoft else TextMuted,
+                    )
+                    Text(
+                        text = formatDuration(track?.durationMs ?: 0L),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = TextMuted,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                Surface(
+                    color = CardElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = track != null) {
+                            JamWaveCoordinator.seekByDelta(-10_000L)
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "-10s",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (track != null) TextPrimary else TextMuted.copy(alpha = 0.4f),
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { JamWaveCoordinator.prevTrack() },
+                    enabled = track != null,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Previous",
+                        tint = if (track != null) TextPrimary else TextMuted.copy(alpha = 0.4f),
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(if (track != null) Color.White else CardElevated)
+                        .clickable(enabled = track != null) { JamWaveCoordinator.togglePlayPause() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (room?.status == "BUFFERING" && track != null) {
+                        CircularProgressIndicator(
+                            color = BgDark,
+                            strokeWidth = 2.2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (room?.status == "PLAYING") Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play or Pause",
+                            tint = if (track != null) BgDark else TextMuted,
+                            modifier = Modifier.size(25.dp),
+                        )
+                    }
+                }
+
+                val canGoNext = room != null && (
+                    room.trackIndex + 1 < room.queue.size ||
+                        (uiState.effectiveAutoplay && uiState.effectiveSuggestions.isNotEmpty())
+                    )
+                IconButton(
+                    onClick = { JamWaveCoordinator.nextTrack() },
+                    enabled = canGoNext,
+                    modifier = Modifier.size(38.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Next",
+                        tint = if (canGoNext) TextPrimary else TextMuted.copy(alpha = 0.4f),
+                        modifier = Modifier.size(25.dp),
+                    )
+                }
+
+                Surface(
+                    color = CardElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = track != null) {
+                            JamWaveCoordinator.seekByDelta(15_000L)
+                        },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "+15s",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = if (track != null) TextPrimary else TextMuted.copy(alpha = 0.4f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MinimalScrubber(
+    progress: Float,
+    enabled: Boolean,
+    isDragging: Boolean,
+    onScrubStart: (Float) -> Unit,
+    onScrubMove: (Float) -> Unit,
+    onScrubEnd: (Float) -> Unit,
+) {
+    var widthPx by remember { mutableIntStateOf(1) }
+    var activeDragFraction by remember { mutableFloatStateOf(progress) }
+    val currentOnScrubStart by rememberUpdatedState(onScrubStart)
+    val currentOnScrubMove by rememberUpdatedState(onScrubMove)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
+    val trackHeight by animateDpAsState(targetValue = if (isDragging) 6.dp else 3.dp, label = "trackHeight")
+    val thumbRadius by animateDpAsState(targetValue = if (isDragging) 7.dp else 4.5.dp, label = "thumbRadius")
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .onSizeChanged { widthPx = it.width.coerceAtLeast(1) }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    val fraction = (offset.x / widthPx.toFloat()).coerceIn(0f, 1f)
+                    currentOnScrubEnd(fraction)
+                }
+            }
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        val fraction = (offset.x / widthPx.toFloat()).coerceIn(0f, 1f)
+                        activeDragFraction = fraction
+                        currentOnScrubStart(fraction)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val fraction = (change.position.x / widthPx.toFloat()).coerceIn(0f, 1f)
+                        activeDragFraction = fraction
+                        currentOnScrubMove(fraction)
+                    },
+                    onDragEnd = { currentOnScrubEnd(activeDragFraction) },
+                    onDragCancel = { currentOnScrubEnd(activeDragFraction) },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
+            val h = trackHeight.toPx()
+            val y = (size.height - h) / 2f
+            val corner = CornerRadius(h / 2f, h / 2f)
+
+            drawRoundRect(
+                color = BorderSubtle,
+                topLeft = Offset(0f, y),
+                size = Size(size.width, h),
+                cornerRadius = corner,
+            )
+
+            val clamped = progress.coerceIn(0f, 1f)
+            val fillWidth = (size.width * clamped).coerceAtLeast(0f)
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(listOf(AccentViolet, AccentSoft)),
+                    topLeft = Offset(0f, y),
+                    size = Size(fillWidth, h),
+                    cornerRadius = corner,
+                )
+            }
+
+            if (enabled) {
+                val radiusPx = thumbRadius.toPx()
+                val cx = fillWidth.coerceIn(radiusPx, (size.width - radiusPx).coerceAtLeast(radiusPx))
+                drawCircle(
+                    color = Color.White,
+                    radius = radiusPx,
+                    center = Offset(cx, size.height / 2f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpNextQueueList(
+    queue: List<TrackDto>,
+    activeQueueItemId: String?,
+    suggestions: List<TrackDto>,
+    autoplayEnabled: Boolean,
+    isLoadingSuggestions: Boolean,
+    onToggleAutoplay: (Boolean) -> Unit,
+    onQueueSuggestion: (TrackDto) -> Unit,
+    onPlaySuggestion: (TrackDto) -> Unit,
+    onDismissSuggestion: (TrackDto) -> Unit,
+    onSelect: (TrackDto) -> Unit,
+    onRemove: (TrackDto) -> Unit,
+    onMove: (queueItemId: String, toIndex: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    var displayQueue by remember { mutableStateOf(queue) }
+    var draggingItemId by remember { mutableStateOf<String?>(null) }
+    var draggingOffsetY by remember { mutableFloatStateOf(0f) }
+    var dragInitialIndex by remember { mutableIntStateOf(-1) }
+    var dragCurrentIndex by remember { mutableIntStateOf(-1) }
+
+    val latestOnMove by rememberUpdatedState(onMove)
+    val latestHaptic by rememberUpdatedState(haptic)
+
+    LaunchedEffect(queue, draggingItemId) {
+        if (draggingItemId == null) {
+            displayQueue = queue
+        }
+    }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Up Next",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+            )
+            Text(
+                text = when {
+                    queue.size > 1 -> "${queue.size} tracks • swipe left to delete"
+                    queue.size == 1 -> "1 track • swipe left to delete"
+                    else -> "0 tracks"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+            )
+        }
+
+        if (displayQueue.isEmpty() && suggestions.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Tap Search above to add your first song",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+            return
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { startOffset ->
+                            if (displayQueue.size <= 1) return@detectDragGesturesAfterLongPress
+                            val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull {
+                                startOffset.y >= it.offset && startOffset.y <= it.offset + it.size
+                            } ?: return@detectDragGesturesAfterLongPress
+                            if (hit.index !in displayQueue.indices) return@detectDragGesturesAfterLongPress
+                            val hitId = hit.key as? String ?: return@detectDragGesturesAfterLongPress
+                            draggingItemId = hitId
+                            dragInitialIndex = hit.index
+                            dragCurrentIndex = hit.index
+                            draggingOffsetY = 0f
+                            latestHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        onDrag = { change, dragAmount ->
+                            val activeId = draggingItemId ?: return@detectDragGesturesAfterLongPress
+                            change.consume()
+                            draggingOffsetY += dragAmount.y
+
+                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val currentInfo = visible.firstOrNull { it.key == activeId }
+                                ?: return@detectDragGesturesAfterLongPress
+                            val currentCenter = currentInfo.offset + draggingOffsetY + currentInfo.size / 2f
+
+                            val nextInfo = if (dragCurrentIndex + 1 in displayQueue.indices) {
+                                visible.firstOrNull { it.index == dragCurrentIndex + 1 }
+                            } else {
+                                null
+                            }
+                            val prevInfo = if (dragCurrentIndex - 1 in displayQueue.indices) {
+                                visible.firstOrNull { it.index == dragCurrentIndex - 1 }
+                            } else {
+                                null
+                            }
+
+                            if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
+                                val mutable = displayQueue.toMutableList()
+                                val item = mutable.removeAt(dragCurrentIndex)
+                                mutable.add(dragCurrentIndex + 1, item)
+                                displayQueue = mutable
+                                draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
+                                dragCurrentIndex++
+                                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (prevInfo != null && currentCenter < prevInfo.offset + prevInfo.size / 2f) {
+                                val mutable = displayQueue.toMutableList()
+                                val item = mutable.removeAt(dragCurrentIndex)
+                                mutable.add(dragCurrentIndex - 1, item)
+                                displayQueue = mutable
+                                draggingOffsetY += (currentInfo.offset - prevInfo.offset)
+                                dragCurrentIndex--
+                                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        onDragEnd = {
+                            val id = draggingItemId
+                            val fromIdx = dragInitialIndex
+                            val toIdx = dragCurrentIndex
+                            draggingItemId = null
+                            draggingOffsetY = 0f
+                            dragInitialIndex = -1
+                            dragCurrentIndex = -1
+                            if (id != null && toIdx >= 0 && toIdx != fromIdx) {
+                                latestOnMove(id, toIdx)
+                            }
+                        },
+                        onDragCancel = {
+                            draggingItemId = null
+                            draggingOffsetY = 0f
+                            dragInitialIndex = -1
+                            dragCurrentIndex = -1
+                            displayQueue = queue
+                        },
+                    )
+                },
+            contentPadding = PaddingValues(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(displayQueue, key = { _, item -> item.queueItemId }) { _, track ->
+                val isCurrent = track.queueItemId == activeQueueItemId
+                val isDraggingThis = track.queueItemId == draggingItemId
+                val latestTrack by rememberUpdatedState(track)
+                val latestOnRemove by rememberUpdatedState(onRemove)
+
+                val itemModifier = if (isDraggingThis) {
+                    Modifier
+                        .fillMaxWidth()
+                        .zIndex(1f)
+                        .graphicsLayer {
+                            translationY = draggingOffsetY
+                            scaleX = 1.02f
+                            scaleY = 1.02f
+                        }
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .animateItem()
+                }
+
+                SwipeLeftDeleteBox(
+                    itemKey = track.queueItemId,
+                    gesturesEnabled = draggingItemId == null,
+                    onDelete = { latestOnRemove(latestTrack) },
+                    modifier = itemModifier,
+                ) {
+                    Surface(
+                        color = if (isCurrent || isDraggingThis) CardElevated else CardDark,
+                        shape = RoundedCornerShape(14.dp),
+                        border = when {
+                            isDraggingThis -> BorderStroke(1.dp, AccentViolet)
+                            isCurrent -> BorderStroke(1.dp, AccentViolet.copy(alpha = 0.45f))
+                            else -> BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.55f))
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = draggingItemId == null) { onSelect(track) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AsyncImage(
+                                model = track.thumbnailUrl,
+                                contentDescription = track.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(BgDark),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isCurrent) AccentSoft else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${track.artist} • ${track.addedBy}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = formatDuration(track.durationMs),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = TextMuted,
+                            )
+                            if (displayQueue.size > 1) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DragHandle,
+                                    contentDescription = "Hold and drag to reorder",
+                                    tint = if (isDraggingThis) AccentSoft else TextMuted.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (displayQueue.isNotEmpty() &&
+                (suggestions.isNotEmpty() || isLoadingSuggestions || autoplayEnabled)
+            ) {
+                item(key = "suggestions_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "Suggested",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = if (autoplayEnabled) {
+                                    "Plays after queue • swipe left to remove"
+                                } else {
+                                    "Autoplay off • swipe left to remove"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Surface(
+                            color = if (autoplayEnabled) AccentViolet.copy(alpha = 0.22f) else CardDark,
+                            shape = CircleShape,
+                            border = BorderStroke(
+                                1.dp,
+                                if (autoplayEnabled) AccentViolet else BorderSubtle,
+                            ),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onToggleAutoplay(!autoplayEnabled) },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AllInclusive,
+                                    contentDescription = if (autoplayEnabled) "Turn off autoplay" else "Turn on autoplay",
+                                    tint = if (autoplayEnabled) AccentSoft else TextMuted,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Text(
+                                    text = if (autoplayEnabled) "Autoplay ON" else "Autoplay OFF",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (autoplayEnabled) AccentSoft else TextMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isLoadingSuggestions && suggestions.isEmpty()) {
+                    item(key = "suggestions_loading") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                color = AccentViolet,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Finding similar songs...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                            )
+                        }
+                    }
+                }
+
+                items(suggestions, key = { "sug_${it.videoId}" }) { track ->
+                    val latestTrack by rememberUpdatedState(track)
+                    val latestOnDismiss by rememberUpdatedState(onDismissSuggestion)
+                    SwipeLeftDeleteBox(
+                        itemKey = "sug_${track.videoId}",
+                        gesturesEnabled = draggingItemId == null,
+                        onDelete = { latestOnDismiss(latestTrack) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(),
+                    ) {
+                        SuggestedTrackRow(
+                            track = track,
+                            onQueue = { onQueueSuggestion(track) },
+                            onPlay = { onPlaySuggestion(track) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwipeLeftDeleteBox(
+    itemKey: Any,
+    gesturesEnabled: Boolean,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val latestOnDelete by rememberUpdatedState(onDelete)
+    var deletedDispatched by remember(itemKey) { mutableStateOf(false) }
+
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            value == SwipeToDismissBoxValue.EndToStart
+        },
+        positionalThreshold = { totalDistance -> totalDistance * 0.36f },
+    )
+
+    LaunchedEffect(dismissState.currentValue) {
+        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart && !deletedDispatched) {
+            deletedDispatched = true
+            latestOnDelete()
+        }
+    }
+
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        enableDismissFromEndToStart = true,
+        gesturesEnabled = gesturesEnabled,
+        backgroundContent = {
+            val swipingLeft =
+                dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart ||
+                    dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
+            if (swipingLeft) {
+                val intensity = (0.28f + 0.62f * dismissState.progress).coerceIn(0.28f, 0.9f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color(0xFF280D14),
+                                    DangerRose.copy(alpha = intensity),
+                                ),
+                            ),
+                        )
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Remove",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Remove",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize())
+            }
+        },
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SuggestedTrackRow(
+    track: TrackDto,
+    onQueue: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    Surface(
+        color = CardDark.copy(alpha = 0.68f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.42f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AsyncImage(
+                model = track.thumbnailUrl,
+                contentDescription = track.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(BgDark),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = TextPrimary.copy(alpha = 0.9f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (track.durationMs > 0L) {
+                Text(
+                    text = formatDuration(track.durationMs),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = TextMuted,
+                )
+            }
+            Surface(
+                color = CardElevated,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onQueue),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add suggested song",
+                        tint = AccentSoft,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultsList(
+    query: String,
+    uiState: JamWaveUiState,
+    queuedVideoIds: Set<String>,
+    onQueue: (TrackDto) -> Unit,
+    onPlayNow: (TrackDto) -> Unit,
+) {
+    val trimmed = query.trim()
+    when {
+        trimmed.length < 2 -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Type at least 2 characters to search",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+        }
+        uiState.searchError != null -> {
+            Text(
+                text = uiState.searchError,
+                color = DangerRose,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        uiState.searchResults.isEmpty() && uiState.isSearching -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = AccentViolet, strokeWidth = 2.5.dp)
+            }
+        }
+        uiState.searchResults.isEmpty() -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = "Searching or no matches yet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+        }
+        else -> {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(uiState.searchResults, key = { it.videoId }) { item ->
+                    val wasQueued = queuedVideoIds.contains(item.videoId)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlayNow(item) }
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        AsyncImage(
+                            model = item.thumbnailUrl,
+                            contentDescription = item.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(CardDark),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${item.artist} • ${formatDuration(item.durationMs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Surface(
+                            color = CardDark,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.clickable { onQueue(item) },
+                        ) {
+                            Icon(
+                                imageVector = if (wasQueued) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = "Add to queue",
+                                tint = if (wasQueued) SyncMint else TextPrimary,
+                                modifier = Modifier
+                                    .padding(9.dp)
+                                    .size(16.dp),
+                            )
+                        }
+                        Surface(
+                            color = AccentViolet,
+                            shape = CircleShape,
+                            modifier = Modifier.clickable { onPlayNow(item) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = "Play now",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .padding(9.dp)
+                                    .size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+) {
+    var nameInput by remember { mutableStateOf(currentName) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Change your name",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                )
+                Surface(
+                    color = CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                    ) {
+                        if (nameInput.isEmpty()) {
+                            Text(
+                                text = "Enter your name",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                            )
+                        }
+                        BasicTextField(
+                            value = nameInput,
+                            onValueChange = { nameInput = it.take(32) },
+                            singleLine = true,
+                            cursorBrush = SolidColor(AccentSoft),
+                            textStyle = TextStyle(color = TextPrimary, fontSize = 15.sp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = { if (nameInput.isNotBlank()) onSave(nameInput) },
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                    TextButton(
+                        onClick = { if (nameInput.isNotBlank()) onSave(nameInput) },
+                        enabled = nameInput.isNotBlank(),
+                    ) {
+                        Text("Save", color = SyncMint, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineLyricsCard(
+    uiState: JamWaveUiState,
+    onSeekToMs: (Long) -> Unit,
+    onSyncToLine: (LyricLine) -> Unit,
+    onExpand: () -> Unit,
+    onHide: () -> Unit,
+) {
+    Surface(
+        color = CardDark,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.85f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(156.dp),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            SyncedLyricsList(
+                uiState = uiState,
+                compact = true,
+                onSeekToMs = onSeekToMs,
+                onSyncToLine = onSyncToLine,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            // Top/bottom fades keep the active line and immediate neighbors in focus.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(20.dp)
+                    .align(Alignment.TopCenter)
+                    .background(Brush.verticalGradient(listOf(CardDark, Color.Transparent))),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, CardDark))),
+            )
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompactActionIconChip(
+                    icon = Icons.Rounded.OpenInFull,
+                    contentDescription = "Expand lyrics",
+                    onClick = onExpand,
+                )
+                CompactActionIconChip(
+                    icon = Icons.Rounded.Close,
+                    contentDescription = "Collapse lyrics",
+                    onClick = onHide,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FullScreenLyricsOverlay(
+    uiState: JamWaveUiState,
+    onSeekToMs: (Long) -> Unit,
+    onSyncToLine: (LyricLine) -> Unit,
+    onAdjustOffset: (Long) -> Unit,
+    onResetOffset: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekByDelta: (Long) -> Unit,
+    onClose: () -> Unit,
+) {
+    val lyricsData = uiState.lyricsData
+    val room = uiState.roomState
+    val track = room?.currentTrack
+    val durationMs = uiState.localPlayerDurationMs.takeIf { it > 0L } ?: track?.durationMs ?: 0L
+
+    Surface(
+        color = BgDark,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = track?.title ?: "Lyrics",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val artist = track?.artist
+                    if (!artist.isNullOrBlank()) {
+                        Text(
+                            text = artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                CompactActionIconChip(
+                    icon = Icons.Rounded.CloseFullscreen,
+                    contentDescription = "Minimize lyrics",
+                    sizeDp = 34,
+                    iconSizeDp = 17,
+                    onClick = onClose,
+                )
+            }
+
+            if (lyricsData?.isSynced == true) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (lyricsData.hasDurationMismatch && uiState.lyricsOffsetMs == 0L) {
+                            "Video intro? Hold line when sung to align"
+                        } else {
+                            "Tap line to seek • Hold line to sync"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (lyricsData.hasDurationMismatch && uiState.lyricsOffsetMs == 0L) {
+                            WarnAmber
+                        } else {
+                            TextMuted
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        OffsetMiniChip(text = "-0.5s", onClick = { onAdjustOffset(-500L) })
+                        OffsetMiniChip(
+                            text = formatOffsetLabel(uiState.lyricsOffsetMs),
+                            highlighted = uiState.lyricsOffsetMs != 0L,
+                            onClick = onResetOffset,
+                        )
+                        OffsetMiniChip(text = "+0.5s", onClick = { onAdjustOffset(500L) })
+                    }
+                }
+            }
+
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(20.dp),
+                border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                SyncedLyricsList(
+                    uiState = uiState,
+                    compact = false,
+                    onSeekToMs = onSeekToMs,
+                    onSyncToLine = onSyncToLine,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${formatDuration(uiState.localPlayerPositionMs)} / ${formatDuration(durationMs)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = TextMuted,
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OffsetMiniChip(
+                            text = "-10s",
+                            onClick = { onSeekByDelta(-10_000L) },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (track != null) Color.White else CardElevated)
+                                .clickable(enabled = track != null, onClick = onTogglePlayPause),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (track != null && room.status == "PLAYING") {
+                                    Icons.Rounded.Pause
+                                } else {
+                                    Icons.Rounded.PlayArrow
+                                },
+                                contentDescription = "Play or Pause",
+                                tint = if (track != null) BgDark else TextMuted,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                        OffsetMiniChip(
+                            text = "+15s",
+                            onClick = { onSeekByDelta(15_000L) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SyncedLyricsList(
+    uiState: JamWaveUiState,
+    compact: Boolean,
+    onSeekToMs: (Long) -> Unit,
+    onSyncToLine: (LyricLine) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val lyricsData = uiState.lyricsData
+    val trackId = uiState.roomState?.currentTrack?.queueItemId
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
+
+    val effectivePosMs = LyricsRepository.computeEffectivePositionMs(
+        playerPositionMs = uiState.localPlayerPositionMs,
+        lyricsOffsetMs = uiState.lyricsOffsetMs,
+    )
+    val activeIndex = if (lyricsData != null && lyricsData.isSynced) {
+        LyricsRepository.findActiveLineIndex(lyricsData.lines, effectivePosMs)
+    } else {
+        -1
+    }
+
+    LaunchedEffect(activeIndex, trackId, compact) {
+        if (lyricsData?.isSynced == true && activeIndex >= 0) {
+            val leadLines = if (compact) 1 else 3
+            listState.animateScrollToItem((activeIndex - leadLines).coerceAtLeast(0))
+        }
+    }
+
+    when {
+        uiState.isLoadingLyrics -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(
+                    color = AccentViolet,
+                    strokeWidth = if (compact) 2.dp else 2.5.dp,
+                    modifier = Modifier.size(if (compact) 22.dp else 32.dp),
+                )
+            }
+        }
+        lyricsData == null -> {
+            Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Text(
+                    text = "No lyrics found for this track",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+        }
+        lyricsData.isSynced -> {
+            LazyColumn(
+                state = listState,
+                modifier = modifier,
+                contentPadding = if (compact) {
+                    PaddingValues(start = 12.dp, end = 70.dp, top = 14.dp, bottom = 14.dp)
+                } else {
+                    PaddingValues(horizontal = 16.dp, vertical = 18.dp)
+                },
+                verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 10.dp),
+            ) {
+                itemsIndexed(lyricsData.lines) { index, line ->
+                    val isActive = index == activeIndex
+                    val isPast = index < activeIndex
+                    val displayLine = line.text.ifBlank { "♪" }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(if (compact) 10.dp else 12.dp))
+                            .background(
+                                if (isActive && line.text.isNotBlank()) {
+                                    AccentViolet.copy(alpha = 0.16f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            )
+                            .combinedClickable(
+                                enabled = line.text.isNotBlank(),
+                                onClick = {
+                                    onSeekToMs(
+                                        LyricsRepository.computeLineSeekPositionMs(
+                                            lineTimeMs = line.timeMs,
+                                            lyricsOffsetMs = uiState.lyricsOffsetMs,
+                                        ),
+                                    )
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onSyncToLine(line)
+                                },
+                            )
+                            .padding(
+                                horizontal = if (compact) 10.dp else 12.dp,
+                                vertical = if (compact) 5.dp else 8.dp,
+                            ),
+                    ) {
+                        Text(
+                            text = displayLine,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = when {
+                                    compact && isActive && line.text.isNotBlank() -> 17.sp
+                                    compact -> 14.sp
+                                    isActive && line.text.isNotBlank() -> 19.sp
+                                    else -> 15.5.sp
+                                },
+                                lineHeight = when {
+                                    compact && isActive && line.text.isNotBlank() -> 22.sp
+                                    compact -> 19.sp
+                                    isActive && line.text.isNotBlank() -> 26.sp
+                                    else -> 22.sp
+                                },
+                            ),
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                isActive && line.text.isNotBlank() -> Color.White
+                                isActive -> AccentSoft
+                                isPast -> TextMuted.copy(alpha = 0.48f)
+                                else -> TextPrimary.copy(alpha = 0.74f)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        else -> {
+            Column(
+                modifier = modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = 14.dp,
+                        end = if (compact) 70.dp else 16.dp,
+                        top = if (compact) 14.dp else 16.dp,
+                        bottom = if (compact) 14.dp else 16.dp,
+                    ),
+            ) {
+                Text(
+                    text = lyricsData.plainText.orEmpty(),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = if (compact) 14.5.sp else 15.5.sp,
+                        lineHeight = if (compact) 21.sp else 24.sp,
+                    ),
+                    color = TextPrimary.copy(alpha = 0.88f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyLyricsIcon(
+    active: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    // Stylized tilted stage microphone icon (Spotify-style Lyrics toggle without text label).
+    Canvas(modifier = modifier) {
+        val s = size.minDimension
+        val strokePx = 1.6.dp.toPx()
+        rotate(degrees = 42f) {
+            drawCircle(
+                color = tint,
+                radius = s * 0.205f,
+                center = Offset(s * 0.5f, s * 0.27f),
+                style = if (active) Fill else Stroke(width = strokePx),
+            )
+            val handlePath = Path().apply {
+                moveTo(s * 0.35f, s * 0.52f)
+                lineTo(s * 0.65f, s * 0.52f)
+                lineTo(s * 0.55f, s * 0.86f)
+                lineTo(s * 0.45f, s * 0.86f)
+                close()
+            }
+            drawPath(
+                path = handlePath,
+                color = tint,
+                style = if (active) {
+                    Fill
+                } else {
+                    Stroke(width = strokePx * 0.9f, join = StrokeJoin.Round)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactActionIconChip(
+    icon: ImageVector,
+    contentDescription: String,
+    sizeDp: Int = 26,
+    iconSizeDp: Int = 14,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = CardElevated.copy(alpha = 0.92f),
+        shape = CircleShape,
+        border = BorderStroke(1.dp, BorderSubtle),
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = TextPrimary,
+                modifier = Modifier.size(iconSizeDp.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun OffsetMiniChip(
+    text: String,
+    highlighted: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (highlighted) AccentViolet.copy(alpha = 0.22f) else CardDark,
+        shape = CircleShape,
+        border = BorderStroke(1.dp, if (highlighted) AccentViolet else BorderSubtle),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontFeatureSettings = "tnum",
+            ),
+            color = if (highlighted) AccentSoft else TextMuted,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+        )
+    }
+}
+
+private fun formatOffsetLabel(offsetMs: Long): String {
+    if (offsetMs == 0L) return "0.0s"
+    val sec = offsetMs / 1000.0
+    return String.format(Locale.US, "%+.1fs", sec)
+}
+
+@Composable
+private fun VinylArtworkDisc(
+    track: TrackDto?,
+    isSpinning: Boolean,
+) {
+    val rotation = remember { Animatable(0f) }
+
+    LaunchedEffect(track?.queueItemId) {
+        rotation.snapTo(0f)
+    }
+
+    LaunchedEffect(isSpinning, track?.queueItemId) {
+        if (!isSpinning) return@LaunchedEffect
+        while (isActive) {
+            val start = rotation.value % 360f
+            rotation.snapTo(start)
+            rotation.animateTo(
+                targetValue = start + 360f,
+                animationSpec = tween(durationMillis = 12_000, easing = LinearEasing),
+            )
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .clip(CircleShape)
+            .background(CardElevated)
+            .border(
+                width = 1.5.dp,
+                color = if (isSpinning) AccentViolet.copy(alpha = 0.45f) else BorderSubtle,
+                shape = CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (track != null && track.thumbnailUrl.isNotBlank()) {
+            AsyncImage(
+                model = track.thumbnailUrl,
+                contentDescription = track.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .graphicsLayer { rotationZ = rotation.value },
+            )
+            // Center spindle hole giving the circular art a subtle vinyl disc feel.
+            Box(
+                modifier = Modifier
+                    .size(13.dp)
+                    .clip(CircleShape)
+                    .background(CardDark)
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(TextMuted.copy(alpha = 0.7f)),
+                )
+            }
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = TextMuted,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+private fun resolveTransientNotice(uiState: JamWaveUiState): String? {
+    return uiState.audioLoadError
+        ?: uiState.connectionError
+        ?: uiState.seekingNotice
+}
+
+private fun formatDuration(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    return String.format(Locale.US, "%d:%02d", min, sec)
+}
+
+@Composable
+private fun ShareRoomDialog(
+    roomCode: String,
+    inviteUrl: String,
+    onDismiss: () -> Unit,
+    onCopyCode: () -> Unit,
+    onShareLink: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Invite friends",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = TextMuted,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable(onClick = onDismiss),
+                    )
+                }
+
+                Surface(
+                    color = CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = roomCode,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.5.sp,
+                            color = AccentSoft,
+                        )
+                        Text(
+                            text = inviteUrl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onShareLink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Share link",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                Surface(
+                    color = CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onCopyCode),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            tint = TextPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Copy code",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun copyRoomCode(context: Context, code: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("JamWave Room Code", code))
+}
+
+private fun shareRoomInvite(context: Context, code: String, inviteUrl: String) {
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Join JamWave room $code")
+        putExtra(Intent.EXTRA_TEXT, "Join my JamWave room ($code):\n$inviteUrl")
+    }
+    context.startActivity(Intent.createChooser(shareIntent, "Invite to room $code"))
+}

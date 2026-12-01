@@ -1,0 +1,52 @@
+// Search + Mix suggestions from the same-origin Pages Function (/api/*), with a small LRU cache.
+import type { TrackInput } from './protocol';
+
+export type SearchFilter = 'songs' | 'videos';
+
+const CACHE_MAX = 25;
+const TTL_MS = 10 * 60 * 1000;
+const cache = new Map<string, { at: number; tracks: TrackInput[] }>();
+
+function cached(key: string): TrackInput[] | null {
+  const hit = cache.get(key);
+  if (!hit || Date.now() - hit.at > TTL_MS) return null;
+  cache.delete(key);
+  cache.set(key, hit); // refresh LRU position
+  return hit.tracks;
+}
+
+function put(key: string, tracks: TrackInput[]): void {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
+  cache.set(key, { at: Date.now(), tracks });
+}
+
+async function getTracks(url: string, signal?: AbortSignal): Promise<TrackInput[]> {
+  const res = await fetch(url, { signal });
+  let body: { tracks?: TrackInput[]; error?: string } = {};
+  try { body = await res.json(); } catch { /* non-JSON error page */ }
+  if (!res.ok) throw new Error(body.error ? 'YouTube search failed' : `Search failed (HTTP ${res.status})`);
+  return body.tracks ?? [];
+}
+
+export function getCachedSearch(q: string, filter: SearchFilter): TrackInput[] | null {
+  return cached(`s:${filter}:${q.trim().toLowerCase()}`);
+}
+
+export async function searchTracks(q: string, filter: SearchFilter, signal?: AbortSignal): Promise<TrackInput[]> {
+  const key = `s:${filter}:${q.trim().toLowerCase()}`;
+  const hit = cached(key);
+  if (hit) return hit;
+  const tracks = await getTracks(`/api/search?q=${encodeURIComponent(q.trim())}&filter=${filter}`, signal);
+  put(key, tracks);
+  return tracks;
+}
+
+export async function fetchSuggestions(videoId: string, exclude: Set<string>, signal?: AbortSignal): Promise<TrackInput[]> {
+  const key = `m:${videoId}`;
+  let tracks = cached(key);
+  if (!tracks) {
+    tracks = await getTracks(`/api/suggestions/${encodeURIComponent(videoId)}`, signal);
+    put(key, tracks);
+  }
+  return tracks.filter((t) => t.videoId !== videoId && !exclude.has(t.videoId));
+}
