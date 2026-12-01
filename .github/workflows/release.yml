@@ -1,0 +1,191 @@
+name: Release
+
+# Push a tag vX.Y.Z on main and this:
+#   1. runs every test suite,
+#   2. builds and signs the Android APK as version X.Y.Z and checks its signing certificate,
+#   3. writes a changelog from the commits since the previous tag,
+#   4. creates the GitHub release with the APK (jamwave.apk + jamwave-vX.Y.Z.apk),
+#   5. builds the website (web player, API, invite pages) with a version.json for in-app updates
+#      and deploys it through the Cloudflare Pages repo.
+# Secrets live in the "release" environment (see docs/RELEASING.md).
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # SHA-256 of the release signing certificate (public; also in site/.well-known/assetlinks.json).
+  RELEASE_CERT_SHA256: 352873dcc7a606b03b26d315919e2cd142db221e8bfb5e7c2c1a0ae4f15d8b77
+  WEB_DEPLOY_REPO: git@github.com:spongycode/jamwave-web.git
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+            echo "::error::Tag must look like vX.Y.Z (got $GITHUB_REF_NAME)"; exit 1
+          fi
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME is not on main"; exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the server
+        working-directory: server
+        run: |
+          pip install -r requirements.txt
+          pytest -q
+      - name: Test the web player
+        working-directory: webapp
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+      - name: Test the Android app
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build and sign the APK
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JAMWAVE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JAMWAVE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JAMWAVE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing"; exit 1; fi
+          export JAMWAVE_KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$JAMWAVE_KEYSTORE_FILE"
+          ./gradlew assembleRelease -Pjamwave.versionName="$VERSION" --no-daemon
+          rm -f "$JAMWAVE_KEYSTORE_FILE"
+
+      - name: Check the APK (signer, version)
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt"
+          CERT=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' "$RUNNER_TEMP/certs.txt")
+          if [ "$CERT" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::APK is signed with an unexpected certificate ($CERT)"; exit 1
+          fi
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          BADGING=$(head -1 "$RUNNER_TEMP/badging.txt")
+          echo "$BADGING"
+          case "$BADGING" in
+            *"versionName='$VERSION'"*) ;;
+            *) echo "::error::APK version is not $VERSION"; exit 1 ;;
+          esac
+          mkdir -p out
+          cp "$APK" out/jamwave.apk
+          cp "$APK" "out/jamwave-v$VERSION.apk"
+          echo "APK_SHA256=$(sha256sum out/jamwave.apk | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$(stat -c %s out/jamwave.apk)" >> "$GITHUB_ENV"
+
+      - name: Write the changelog
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' "${GITHUB_SHA}^" 2>/dev/null || true)
+          RANGE="${PREV:+$PREV..}$GITHUB_SHA"
+          {
+            echo "## What's changed"
+            echo
+            git log --no-merges --pretty='- %s' "$RANGE" | grep -v -E '^- (Publish JamWave|Merge )' || echo "- Maintenance release"
+            echo
+            if [ -n "$PREV" ]; then
+              echo "Full diff: https://github.com/$GITHUB_REPOSITORY/compare/$PREV...$GITHUB_REF_NAME"
+              echo
+            fi
+            echo "## Install"
+            echo
+            echo "- **Browser:** https://jamwave.pages.dev/app/"
+            echo "- **Android:** download \`jamwave-v$VERSION.apk\` below (Android 8.0+). Installed apps update themselves."
+            echo
+            echo "SHA-256: \`$APK_SHA256\`"
+          } > out/notes.md
+          cat out/notes.md
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/jamwave.apk "out/jamwave-v$VERSION.apk" \
+            --title "JamWave $VERSION" --notes-file out/notes.md --latest --verify-tag
+
+      - name: Build the website
+        run: |
+          DIST="$RUNNER_TEMP/site"
+          mkdir -p "$DIST"
+          cp -R site/. "$DIST/"
+          rm -f "$DIST/README.md"
+          (cd webapp && JAMWAVE_DEPLOY_DIR="$DIST" npm run build)
+          python3 - "$DIST/version.json" <<'PY'
+          import json, os, sys
+          v = os.environ["VERSION"]
+          major, minor, patch = (int(x) for x in v.split("."))
+          manifest = {
+              "latestVersionCode": major * 10000 + minor * 100 + patch,
+              "latestVersionName": v,
+              "minRequiredVersionCode": 1,
+              "apkUrl": "/downloads/jamwave-latest.apk",
+              "sha256": os.environ["APK_SHA256"],
+              "sizeBytes": int(os.environ["APK_SIZE"]),
+              "notes": f"JamWave {v}",
+          }
+          with open(sys.argv[1], "w") as f:
+              json.dump(manifest, f, indent=2)
+          print(json.dumps(manifest, indent=2))
+          PY
+          echo "DIST=$DIST" >> "$GITHUB_ENV"
+
+      - name: Deploy the website
+        env:
+          DEPLOY_KEY: ${{ secrets.WEB_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then echo "::error::WEB_DEPLOY_KEY secret is missing"; exit 1; fi
+          mkdir -p ~/.ssh
+          echo "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          git clone --depth 1 "$WEB_DEPLOY_REPO" deploy
+          # Replace everything except git metadata; the APK now lives on the GitHub release.
+          find deploy -mindepth 1 -maxdepth 1 ! -name .git ! -name .gitignore -exec rm -rf {} +
+          cp -R "$DIST/." deploy/
+          cd deploy
+          git config user.name "jamwave-release"
+          git config user.email "jamwave-release@users.noreply.github.com"
+          git add -A
+          git commit -m "Release $GITHUB_REF_NAME ($GITHUB_SHA)" || { echo "Nothing to deploy"; exit 0; }
+          git push origin HEAD:main
+          rm -f ~/.ssh/deploy_key

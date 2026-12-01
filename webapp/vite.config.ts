@@ -26,7 +26,8 @@ export default defineConfig({
   base: '/app/',
   plugins: [preact(), siteRootFiles],
   build: {
-    outDir: '../web/app',
+    // JAMWAVE_DEPLOY_DIR: where the site is assembled (the release workflow uses a temp folder).
+    outDir: `${process.env.JAMWAVE_DEPLOY_DIR ?? '../web'}/app`,
     emptyOutDir: true,
   },
   server: {

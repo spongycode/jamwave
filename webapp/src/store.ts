@@ -30,7 +30,13 @@ export const clientId = (() => {
 // ---------- state ----------
 export const displayName = signal(load(KEY.name) ?? '');
 /** The default server (typed on the join screen, saved as jw.server). */
-export const serverUrl = signal(load(KEY.server) ?? DEFAULT_SERVER_URL);
+/**
+ * Choosing a sync server is a developer tool: only in dev mode or when the page itself is served
+ * from localhost. Everywhere else the default server is used (a server saved earlier is ignored),
+ * and other servers are reachable only through confirmed https invite links, for that room only.
+ */
+export const serverConfigurable = import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(location.hostname);
+export const serverUrl = signal((serverConfigurable && load(KEY.server)) || DEFAULT_SERVER_URL);
 /** The server of the room we're in; an invite's server is used for its room only. */
 export const roomServer = signal('');
 export const inRoom = signal(false);
@@ -180,13 +186,13 @@ export function renameInRoom(name: string): void {
 }
 
 export function setServerUrl(url: string): void {
-  serverUrl.value = url;
+  if (serverConfigurable) serverUrl.value = url;
 }
 
 /** persistServer: remember `server` as the default (not for invite or rejoin servers). */
 function enterRoom(code: string, server: string, create: boolean, persistServer = true): void {
   const cleanServer = server.trim() || DEFAULT_SERVER_URL;
-  if (persistServer) {
+  if (persistServer && serverConfigurable) {
     save(KEY.server, cleanServer);
     serverUrl.value = cleanServer;
   }

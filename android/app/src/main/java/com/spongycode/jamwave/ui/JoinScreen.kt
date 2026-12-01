@@ -443,33 +443,36 @@ fun JoinScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showServerSettings = !showServerSettings }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = null,
-                            tint = TextMuted,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "Sync server • ${serverUrl.removePrefix("http://").removePrefix("https://")}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                        )
-                    }
+                    // Choosing a sync server is a developer tool: debug builds only.
+                    if (BuildConfig.DEBUG) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showServerSettings = !showServerSettings }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Sync server • ${serverUrl.removePrefix("http://").removePrefix("https://")}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                            )
+                        }
 
-                    AnimatedVisibility(visible = showServerSettings) {
-                        MinimalInputField(
-                            value = serverUrl,
-                            onValueChange = { serverUrl = it },
-                            placeholder = "https://140-238-245-51.sslip.io",
-                        )
+                        AnimatedVisibility(visible = showServerSettings) {
+                            MinimalInputField(
+                                value = serverUrl,
+                                onValueChange = { serverUrl = it },
+                                placeholder = BuildConfig.DEFAULT_SERVER_URL,
+                            )
+                        }
                     }
 
                     val versionFooterText = when (updateState) {

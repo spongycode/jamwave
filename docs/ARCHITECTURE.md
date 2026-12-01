@@ -92,6 +92,8 @@ Both clients search [LRCLIB](https://lrclib.net) and score candidates: synced ly
 
 ## Hosting (reference deployment)
 
-- Sync server: an Ubuntu VM running uvicorn on `127.0.0.1:8000` behind Caddy, which terminates TLS.
-- Web: Cloudflare Pages serves the landing page, `/join/:code` invite pages, the built web player at `/app/`, the search function at `/api/*`, and the Android OTA manifest and APK.
-- The Android app checks `version.json` for updates, downloads the APK, verifies its size and SHA-256, and installs it through a `FileProvider`.
+- Sync server: an Ubuntu VM running uvicorn on `127.0.0.1:8000` behind Caddy, which terminates TLS. It only hosts rooms; `/` and `/join/:code` on it redirect to the website.
+- Web: Cloudflare Pages serves the landing page, `/join/:code` invite pages, the web player at `/app/`, the API at `/api/*`, and `version.json` for in-app updates.
+- Releases: pushing a `vX.Y.Z` tag builds, signs and publishes everything (see [RELEASING.md](RELEASING.md)). APKs are GitHub release assets; `jamwave.pages.dev/downloads/jamwave-latest.apk` redirects to the latest one.
+- The Android app checks `version.json`, downloads the APK, verifies its SHA-256, size, package name, version and signing certificate, and installs it through a `FileProvider`.
+- Choosing a different sync server is a developer setting (debug builds, or the web player served from localhost). Elsewhere other servers are only reachable through https invite links, after confirming.

@@ -244,15 +244,16 @@ def test_rename_member_updates_live_member_and_version() -> None:
     assert room.last_action_label == "renamed to NewName"
 
 
-def test_join_landing_page_redirects_to_custom_scheme() -> None:
-    with TestClient(server_main.app) as client:
-        res = client.get("/join/jam42x")
-        assert res.status_code == 200
-        assert "jamwave://join/JAM42X" in res.text
-        assert "JAM42X" in res.text
-
-        bad = client.get("/join/---")
-        assert bad.status_code == 400
+def test_join_and_root_redirect_to_the_website() -> None:
+    with TestClient(server_main.app, follow_redirects=False) as client:
+        res = client.get("/join/jam-42x")
+        assert res.status_code == 302
+        assert res.headers["location"] == f"{server_main.WEB_URL}/join/JAM42X"
+        assert client.get("/join/---").status_code == 400
+        assert client.get("/").headers["location"] == f"{server_main.WEB_URL}/"
+        # Releases are no longer served by the sync server.
+        assert client.get("/version.json").status_code == 404
+        assert client.get("/downloads/jamwave-latest.apk").status_code == 404
 
 
 def test_assetlinks_serves_android_app_links_manifest() -> None:
@@ -426,54 +427,6 @@ def test_websocket_syncs_suggestions_and_autoplay_across_clients() -> None:
                 assert [t["videoId"] for t in d2["suggestions"]] == ["sugB"]
 
 
-def test_version_manifest_and_apk_download_endpoints(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(server_main, "RELEASES_DIR", tmp_path)
-
-    with TestClient(server_main.app) as client:
-        fallback = client.get("/version.json")
-        assert fallback.status_code == 200
-        # No published release: "no update", not a made-up version.
-        assert fallback.json()["latestVersionCode"] == 0
-        assert fallback.json()["apkUrl"] == ""
-
-        apk_bytes = b"PK\x03\x04fake-apk-payload"
-        (tmp_path / "jamwave-latest.apk").write_bytes(apk_bytes)
-        (tmp_path / "version.json").write_text(
-            '{"latestVersionCode": 201, "latestVersionName": "0.2.1", '
-            '"minRequiredVersionCode": 200, "apkUrl": "/downloads/jamwave-latest.apk", '
-            '"sha256": "deadbeef", "sizeBytes": 19, "notes": "Bug fixes"}',
-            encoding="utf-8",
-        )
-
-        manifest = client.get("/version.json")
-        assert manifest.status_code == 200
-        assert manifest.json()["latestVersionName"] == "0.2.1"
-        assert manifest.json()["latestVersionCode"] == 201
-
-        dl = client.get("/downloads/jamwave-latest.apk")
-        assert dl.status_code == 200
-        assert dl.content == apk_bytes
-        assert "application/vnd.android.package-archive" in dl.headers["content-type"]
-
-        head = client.head("/downloads/jamwave-latest.apk")
-        assert head.status_code == 200
-        assert head.headers["content-length"] == str(len(apk_bytes))
-
-        landing = client.get("/")
-        assert landing.status_code == 200
-        assert "v0.2.1" in landing.text
-        assert "Real-time synced playback" in landing.text
-        assert "Bug fixes" not in landing.text
-        assert "/downloads/jamwave-latest.apk" in landing.text
-
-        join_page = client.get("/join/JAM99")
-        assert join_page.status_code == 200
-        assert "/downloads/jamwave-latest.apk" in join_page.text
-
-        assert client.get("/downloads/missing.apk").status_code == 404
-        assert client.get("/downloads/not-an-apk.txt").status_code == 404
-
-
 def test_limits_reject_room_floods_and_full_rooms(monkeypatch) -> None:
     monkeypatch.setattr(server_main, "MAX_ROOM_CREATES_PER_IP", 2)
     monkeypatch.setattr(server_main, "MAX_MEMBERS_PER_ROOM", 1)
@@ -600,23 +553,3 @@ def test_removing_the_playing_last_track_stops_instead_of_replaying() -> None:
     assert room.remove_track(last.queue_item_id, 0, "A", now_ms=20) is True  # stale version is fine
     assert room.status == "PAUSED" and room.track_index == 0
     assert room.anchor_position_ms == room.queue[0].duration_ms
-
-
-def test_unreadable_releases_dir_is_treated_as_empty(tmp_path: Path, monkeypatch) -> None:
-    # Regression (seen in CI): RELEASES_DIR inside another user's home raised PermissionError
-    # from is_file(), which crashed /join/:code instead of falling back.
-    import os
-
-    locked = tmp_path / "locked"
-    releases = locked / "releases"
-    releases.mkdir(parents=True)
-    (releases / "version.json").write_text("{}")
-    os.chmod(locked, 0)
-    try:
-        monkeypatch.setattr(server_main, "RELEASES_DIR", releases)
-        with TestClient(server_main.app) as client:
-            assert client.get("/join/ABC123").status_code == 200
-            assert client.get("/version.json").json()["latestVersionCode"] == 0
-            assert client.get("/downloads/jamwave-latest.apk").status_code == 404
-    finally:
-        os.chmod(locked, 0o700)

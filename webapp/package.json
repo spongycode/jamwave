@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build && npm run build:api",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:api": "esbuild api/index.js --bundle --format=esm --platform=browser --conditions=workerd,worker,browser --target=es2022 --minify --legal-comments=none --outfile=\"../web/functions/api/[[path]].js\""
+    "build:api": "esbuild api/index.js --bundle --format=esm --platform=browser --conditions=workerd,worker,browser --target=es2022 --minify --legal-comments=none --outfile=\"${JAMWAVE_DEPLOY_DIR:-../web}/functions/api/[[path]].js\""
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

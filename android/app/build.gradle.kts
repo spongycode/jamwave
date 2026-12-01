@@ -8,18 +8,23 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val appMajor = 0
-val appMinor = 3
-val appPatch = 3
-val computedVersionCode = appMajor * 10_000 + appMinor * 100 + appPatch
-val computedVersionName = "$appMajor.$appMinor.$appPatch"
+// Version: the release workflow passes -Pjamwave.versionName=X.Y.Z from the git tag (vX.Y.Z).
+// Local builds fall back to the last released version.
+val computedVersionName = providers.gradleProperty("jamwave.versionName").getOrElse("0.3.3")
+val versionParts = computedVersionName.split(".").map { it.toIntOrNull() ?: error("Bad version: $computedVersionName") }
+require(versionParts.size == 3 && versionParts.all { it in 0..99 }) { "Version must be X.Y.Z with parts 0-99: $computedVersionName" }
+val computedVersionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]
 
+// Release signing: CI passes the keystore through environment variables; local builds read
+// android/keystore.properties (git-ignored). Neither is ever committed.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.isFile) {
         keystorePropertiesFile.inputStream().use { load(it) }
     }
 }
+val envKeystore = System.getenv("JAMWAVE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = envKeystore != null || keystorePropertiesFile.isFile
 
 val defaultSyncServerUrl = "https://140-238-245-51.sslip.io"
 val webHost = providers.gradleProperty("jamwave.webHost").getOrElse("jamwave.pages.dev")
@@ -44,12 +49,19 @@ android {
     }
 
     signingConfigs {
-        if (keystorePropertiesFile.isFile) {
+        if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                if (envKeystore != null) {
+                    storeFile = file(envKeystore)
+                    storePassword = System.getenv("JAMWAVE_KEYSTORE_PASSWORD")
+                    keyAlias = System.getenv("JAMWAVE_KEY_ALIAS")
+                    keyPassword = System.getenv("JAMWAVE_KEY_PASSWORD")
+                } else {
+                    storeFile = file(keystoreProperties.getProperty("storeFile"))
+                    storePassword = keystoreProperties.getProperty("storePassword")
+                    keyAlias = keystoreProperties.getProperty("keyAlias")
+                    keyPassword = keystoreProperties.getProperty("keyPassword")
+                }
             }
         }
     }
@@ -58,7 +70,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            if (keystorePropertiesFile.isFile) {
+            if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(

@@ -53,14 +53,14 @@ npm install
 npm test
 npm run dev   # http://localhost:5174/app/ (use localhost, not 127.0.0.1: YouTube blocks bare-IP embeds)
 ```
-In the app, open "Sync server" on the home screen and set it to `http://127.0.0.1:8000`. Search needs the Pages Function; see [webapp/README.md](webapp/README.md).
+Served from localhost (or `npm run dev`), the home screen shows a "Sync server" setting; set it to `http://127.0.0.1:8000`. Search needs the Pages Function; see [webapp/README.md](webapp/README.md).
 
 **Android**
 ```bash
 cd android
 ./gradlew testDebugUnitTest assembleDebug
 ```
-Release builds read signing details from `android/keystore.properties` (not in the repo).
+Release builds read signing details from `android/keystore.properties` (not in the repo). Releases are cut by pushing a tag; see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Limitations
 

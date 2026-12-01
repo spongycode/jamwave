@@ -10,4 +10,4 @@ The static part of `jamwave.pages.dev`:
 | `.well-known/assetlinks.json` | Android App Links verification (release and debug signing certificates) |
 | `_headers` | Content types and caching (`version.json` is never cached) |
 
-The deployed site also serves the web player at `/app/` and its API at `/api/*` (built from `webapp/`), plus `version.json` and the APK for in-app updates. Those are build outputs and live only in the deploy folder, not in this repo.
+The release workflow assembles the deployed site from this folder plus the web player at `/app/` and its API at `/api/*` (built from `webapp/`), and writes `version.json` for in-app updates. `_redirects` sends `/downloads/jamwave-latest.apk` to the latest GitHub release.

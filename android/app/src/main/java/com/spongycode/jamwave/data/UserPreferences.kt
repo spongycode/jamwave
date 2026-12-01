@@ -2,6 +2,7 @@ package com.spongycode.jamwave.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.spongycode.jamwave.BuildConfig
 import java.util.UUID
 
 /**
@@ -26,7 +27,13 @@ class UserPreferences(context: Context) {
         prefs.edit().putString(KEY_DISPLAY_NAME, name.trim()).apply()
     }
 
+    /**
+     * The sync server to use. Release builds always use [defaultUrl]: the server field is only shown
+     * in debug builds, so a server saved by an older version can't strand a user with no way back.
+     * Other servers are still reachable through confirmed invite links, for that room only.
+     */
     fun getServerUrl(defaultUrl: String): String {
+        if (!BuildConfig.DEBUG) return defaultUrl
         val saved = prefs.getString(KEY_SERVER_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
         if (saved == null || saved == LEGACY_DEFAULT_SERVER_URL) {
             return defaultUrl
@@ -35,6 +42,7 @@ class UserPreferences(context: Context) {
     }
 
     fun saveServerUrl(url: String) {
+        if (!BuildConfig.DEBUG) return
         prefs.edit().putString(KEY_SERVER_URL, url.trim()).apply()
     }
 

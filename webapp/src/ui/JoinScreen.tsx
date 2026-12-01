@@ -143,11 +143,13 @@ export function JoinScreen() {
               <Icon name="arrowForward" />
             </a>
           )}
+          {s.serverConfigurable && (
           <button class="pill press t-label-s" onClick={() => setShowServer(!showServer)} aria-expanded={showServer}>
             <span style={{ fontSize: 14, display: 'flex' }}><Icon name="tune" /></span>
             Sync server • {s.serverUrl.value.replace(/^https?:\/\//, '')}
           </button>
-          {showServer && (
+          )}
+          {s.serverConfigurable && showServer && (
             <input
               class="input"
               placeholder={DEFAULT_SERVER_URL}

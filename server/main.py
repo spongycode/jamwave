@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import html
 import ipaddress
 import json
 import os
@@ -11,18 +10,18 @@ import re
 import time
 from collections import deque
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from sync_core import RoomState, clean_track_input, monotonic_server_ms
 
 BARRIER_TIMEOUT_SECONDS = 5.0
 EMPTY_ROOM_TTL_SECONDS = 120.0
-RELEASES_DIR = Path(os.environ.get("JAMWAVE_RELEASES_DIR", "/home/ubuntu/jamwave-releases"))
-SAFE_APK_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.apk$")
+# The website (landing page, web player, invite pages, app downloads). This server only hands
+# browsers over to it; releases are published on GitHub and served through the website.
+WEB_URL = os.environ.get("JAMWAVE_WEB_URL", "https://jamwave.pages.dev").rstrip("/")
 RELEASE_ANDROID_SHA256 = (
     "35:28:73:DC:C7:A6:06:B0:3B:26:D3:15:91:9E:2C:D1:"
     "42:DB:22:1E:8B:FB:5E:7C:2C:1A:0A:E4:F1:5D:8B:77"
@@ -546,126 +545,9 @@ async def check_room(room_code: str, request: Request) -> dict[str, Any] | JSONR
     }
 
 
-def _is_file(path: Path) -> bool:
-    """is_file() that treats an unreadable path (e.g. another user's home) as missing."""
-    try:
-        return path.is_file()
-    except OSError:
-        return False
-
-
-def _read_version_manifest() -> dict[str, Any]:
-    manifest_path = RELEASES_DIR / "version.json"
-    if _is_file(manifest_path):
-        try:
-            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if isinstance(payload, dict):
-                return payload
-        except Exception:
-            pass
-    # No published release on this server: report "no update" rather than a made-up version.
-    return {
-        "latestVersionCode": 0,
-        "latestVersionName": "",
-        "minRequiredVersionCode": 0,
-        "apkUrl": "/downloads/jamwave-latest.apk" if _is_file(RELEASES_DIR / "jamwave-latest.apk") else "",
-        "sha256": "",
-        "sizeBytes": 0,
-        "notes": "",
-    }
-
-
-def _render_jamwave_page(title: str, body_html: str, extra_script: str = "") -> str:
-    return f"""<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>{html.escape(title)}</title>
-  <style>
-    body {{ margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-            background:#0D0F1A; color:#F8FAFC; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif; padding:24px; }}
-    .card {{ max-width:380px; width:100%; background:#16192B; border:1px solid #2A2F4A; border-radius:22px;
-             padding:28px 24px; text-align:center; box-sizing:border-box; }}
-    .logo {{ width:54px; height:54px; margin:0 auto 14px; border-radius:15px; background:#1E2238;
-             border:1px solid #2A2F4A; display:flex; align-items:center; justify-content:center; gap:5px; }}
-    .bar {{ width:5px; border-radius:99px; background:linear-gradient(180deg,#A78BFA,#8B5CF6); }}
-    .dot {{ width:7px; height:7px; border-radius:50%; background:#34D399; }}
-    h1 {{ margin:0; font-size:22px; font-weight:700; letter-spacing:-0.3px; }}
-    .tag {{ font-size:13px; color:#34D399; font-weight:600; margin-top:4px; }}
-    .code {{ font-size:28px; font-weight:700; letter-spacing:4px; margin:12px 0 8px; color:#A78BFA; }}
-    .sub {{ font-size:14px; color:#94A3B8; margin:12px 0 20px; line-height:1.45; }}
-    .meta {{ display:inline-block; font-size:12px; color:#C4B5FD; background:rgba(139,92,246,0.16);
-             border:1px solid rgba(139,92,246,0.35); border-radius:99px; padding:4px 12px; margin-top:14px; }}
-    .btn {{ display:block; width:100%; padding:14px 18px; border-radius:14px; background:#8B5CF6;
-            color:#FFFFFF; text-decoration:none; font-weight:600; font-size:15px; box-sizing:border-box; }}
-    .btn-secondary {{ display:block; width:100%; padding:12px 16px; border-radius:14px; background:#1E2238;
-                      border:1px solid #2A2F4A; color:#E2E8F0; text-decoration:none; font-weight:600;
-                      font-size:14px; box-sizing:border-box; margin-top:10px; }}
-    .hint {{ font-size:12px; color:#64748B; margin:16px 0 0; line-height:1.45; }}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="logo" aria-hidden="true">
-      <div class="bar" style="height:24px;"></div>
-      <div class="bar" style="height:15px;"></div>
-      <div class="dot"></div>
-    </div>
-    {body_html}
-  </div>
-  {extra_script}
-</body>
-</html>"""
-
-
-@app.get("/", response_class=HTMLResponse)
-async def download_landing_page() -> HTMLResponse:
-    manifest = _read_version_manifest()
-    version = html.escape(str(manifest.get("latestVersionName") or "0.2.0"))
-    apk_url = str(manifest.get("apkUrl") or "").strip() or "/downloads/jamwave-latest.apk"
-    size_bytes = int(manifest.get("sizeBytes") or 0)
-    size_label = f" • {size_bytes / (1024 * 1024):.1f} MB" if size_bytes > 0 else ""
-
-    apk_exists = _is_file(RELEASES_DIR / "jamwave-latest.apk") or bool(str(manifest.get("apkUrl") or "").strip())
-    action_html = (
-        f'<a class="btn" href="{html.escape(apk_url, quote=True)}" download="jamwave-v{version}.apk">Download Android APK</a>'
-        if apk_exists
-        else '<div class="btn-secondary">APK upload pending</div>'
-    )
-    body = f"""
-    <h1>JamWave</h1>
-    <div class="tag">Listen in sync, anywhere</div>
-    <div class="meta">v{version}{size_label}</div>
-    <p class="sub">Real-time synced playback, live lyrics, and shared queues with friends.</p>
-    {action_html}
-    <p class="hint">Open the downloaded APK on Android and allow Chrome to install apps if asked once. Future updates happen inside JamWave.</p>
-    """
-    return HTMLResponse(content=_render_jamwave_page(f"JamWave v{version} — Download", body))
-
-
-@app.get("/version.json")
-async def version_info() -> JSONResponse:
-    return JSONResponse(
-        content=_read_version_manifest(),
-        headers={"Cache-Control": "no-store"},
-    )
-
-
-@app.api_route("/downloads/{filename}", methods=["GET", "HEAD"], response_model=None)
-async def download_apk(filename: str) -> FileResponse | JSONResponse:
-    if not SAFE_APK_FILENAME_RE.fullmatch(filename):
-        return JSONResponse(content={"detail": "Not found"}, status_code=404)
-    releases_root = RELEASES_DIR.resolve()
-    target = (releases_root / filename).resolve()
-    if target.parent != releases_root or not _is_file(target):
-        return JSONResponse(content={"detail": "APK not found"}, status_code=404)
-    return FileResponse(
-        path=target,
-        media_type="application/vnd.android.package-archive",
-        filename=target.name,
-        headers={"Cache-Control": "no-store"},
-    )
+@app.get("/", response_model=None)
+async def root() -> RedirectResponse:
+    return RedirectResponse(f"{WEB_URL}/", status_code=302)
 
 
 @app.get("/.well-known/assetlinks.json")
@@ -684,31 +566,14 @@ async def android_assetlinks() -> list[dict[str, Any]]:
     ]
 
 
-@app.get("/join/{room_code}", response_class=HTMLResponse)
-async def join_room_landing(room_code: str) -> HTMLResponse:
-    """Browser fallback for http:// deep links: hands off to jamwave://join/<CODE>."""
-    clean_code = re.sub(r"[^A-Z0-9]", "", room_code.upper())[:8]
-    if not clean_code:
-        return HTMLResponse(
-            content="<html><body style='background:#0D0F1A;color:#F8FAFC;font-family:sans-serif;padding:32px;'>Invalid JamWave room link.</body></html>",
-            status_code=400,
-        )
-    escaped = html.escape(clean_code)
-    deep_link = f"jamwave://join/{escaped}"
-    manifest = _read_version_manifest()
-    version = html.escape(str(manifest.get("latestVersionName") or "0.2.0"))
-    apk_url = str(manifest.get("apkUrl") or "").strip() or "/downloads/jamwave-latest.apk"
-    body = f"""
-    <div class="tag">JamWave Invite</div>
-    <div class="code">{escaped}</div>
-    <p class="sub">Opening JamWave to join this room...</p>
-    <a class="btn" href="{deep_link}">Open in JamWave</a>
-    <a class="btn-secondary" href="{html.escape(apk_url, quote=True)}" download="jamwave-v{version}.apk">Don't have JamWave? Download v{version}</a>
-    """
-    script = f"""<script>
-    setTimeout(function() {{ window.location.href = "{deep_link}"; }}, 120);
-  </script>"""
-    return HTMLResponse(content=_render_jamwave_page(f"Join JamWave Room {escaped}", body, script))
+@app.get("/join/{room_code}", response_model=None)
+async def join_room_landing(room_code: str) -> RedirectResponse | JSONResponse:
+    """Invite links on this host (handled by the Android app when installed) fall back to the
+    website's invite page, which offers the web player or the app."""
+    code = normalize_room_code(room_code)
+    if len(code) < 3:
+        return JSONResponse(content={"detail": "Invalid room code"}, status_code=400)
+    return RedirectResponse(f"{WEB_URL}/join/{code}", status_code=302)
 
 
 @app.websocket("/ws/{room_code}")

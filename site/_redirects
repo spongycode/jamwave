@@ -1,1 +1,4 @@
+# App downloads come from the latest GitHub release (asset name "jamwave.apk"). version.json and
+# the in-app updater keep using this path, so where the APK lives can change without an app update.
+/downloads/jamwave-latest.apk https://github.com/spongycode/jamwave/releases/latest/download/jamwave.apk 302
 /join/* /join/index.html 200
