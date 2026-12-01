@@ -10,7 +10,7 @@ plugins {
 
 // Version: the release workflow passes -Pjamwave.versionName=X.Y.Z from the git tag (vX.Y.Z).
 // Local builds fall back to the last released version.
-val computedVersionName = providers.gradleProperty("jamwave.versionName").getOrElse("0.3.3")
+val computedVersionName = providers.gradleProperty("jamwave.versionName").getOrElse("0.3.5")
 val versionParts = computedVersionName.split(".").map { it.toIntOrNull() ?: error("Bad version: $computedVersionName") }
 require(versionParts.size == 3 && versionParts.all { it in 0..99 }) { "Version must be X.Y.Z with parts 0-99: $computedVersionName" }
 val computedVersionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]

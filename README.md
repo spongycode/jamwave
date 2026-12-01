@@ -67,6 +67,7 @@ Release builds read signing details from `android/keystore.properties` (not in t
 - **No background play in mobile browsers.** The web player uses YouTube's embedded player, which mobile browsers pause when the screen locks. Use the Android app for that.
 - Rooms live in server memory; a server restart ends them.
 - The public server has per-network limits on connections and new rooms.
+- The apps find the sync server through `site/config.json` on the website, so the server can move without an app update (Android 0.3.5+).
 
 ## Disclaimer
 
@@ -75,6 +76,8 @@ JamWave is an unofficial, non-commercial project and is not affiliated with YouT
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
+Running your own server: [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md). Operating the hosted service and handing it over: [docs/OPERATIONS.md](docs/OPERATIONS.md). Releases: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## License
 

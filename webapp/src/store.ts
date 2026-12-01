@@ -2,14 +2,14 @@
 import { computed, signal } from '@preact/signals';
 import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchPlaylists, searchTracks, type PlaylistSearchResult, type SearchFilter } from './lib/api';
 import { MAX_IMPORT_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
-import { DEFAULT_SERVER_URL, generateRoomCode, safeThumbnailUrl, sanitizeRoomCode } from './lib/links';
+import { DEFAULT_SERVER_URL, generateRoomCode, parseConfigServer, safeThumbnailUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
 import { currentTrack, type ClientMessage, type RoomState, type Track, type TrackInput } from './lib/protocol';
 import { RoomSocket, type ConnectionState } from './lib/socket';
 import { YouTubeEngine } from './lib/youtube';
 
 // ---------- persistence (per-browser conveniences only) ----------
-const KEY = { name: 'jw.name', server: 'jw.server', client: 'jw.clientId', room: 'jw.room' };
+const KEY = { name: 'jw.name', server: 'jw.server', client: 'jw.clientId', room: 'jw.room', remoteServer: 'jw.remoteServer' };
 function load(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
 function save(k: string, v: string | null): void {
   try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ }
@@ -36,7 +36,30 @@ export const displayName = signal(load(KEY.name) ?? '');
  * and other servers are reachable only through confirmed https invite links, for that room only.
  */
 export const serverConfigurable = import.meta.env.DEV || ['localhost', '127.0.0.1'].includes(location.hostname);
-export const serverUrl = signal((serverConfigurable && load(KEY.server)) || DEFAULT_SERVER_URL);
+/** The default server: the site's /config.json value (cached from the last visit), else the built-in one. */
+function defaultServer(): string {
+  return parseConfigServer(load(KEY.remoteServer)) ?? DEFAULT_SERVER_URL;
+}
+export const serverUrl = signal((serverConfigurable && load(KEY.server)) || defaultServer());
+
+/**
+ * Reads /config.json from this site so the sync server can move (e.g. a new VM address) without a
+ * release. The last good value is cached; failures keep the current one. A new value applies to the
+ * next room, never to the room you're in.
+ */
+export async function loadRemoteConfig(): Promise<void> {
+  try {
+    const res = await fetch('/config.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const server = parseConfigServer((await res.json())?.syncServerUrl);
+    if (!server) return;
+    save(KEY.remoteServer, server);
+    const userChosen = serverConfigurable && load(KEY.server);
+    if (!userChosen && !inRoom.value) serverUrl.value = server;
+  } catch {
+    /* offline or no config: keep the current server */
+  }
+}
 /** The server of the room we're in; an invite's server is used for its room only. */
 export const roomServer = signal('');
 export const inRoom = signal(false);
@@ -191,7 +214,7 @@ export function setServerUrl(url: string): void {
 
 /** persistServer: remember `server` as the default (not for invite or rejoin servers). */
 function enterRoom(code: string, server: string, create: boolean, persistServer = true): void {
-  const cleanServer = server.trim() || DEFAULT_SERVER_URL;
+  const cleanServer = server.trim() || defaultServer();
   if (persistServer && serverConfigurable) {
     save(KEY.server, cleanServer);
     serverUrl.value = cleanServer;

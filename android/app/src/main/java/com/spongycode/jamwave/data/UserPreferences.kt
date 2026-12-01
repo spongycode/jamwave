@@ -6,7 +6,8 @@ import com.spongycode.jamwave.BuildConfig
 import java.util.UUID
 
 /**
- * Persists user identity and server configuration across app launches.
+ * Persists user identity and server configuration across app launches: the user-chosen server
+ * (debug builds only) and the cached website-advertised default server (all builds).
  */
 class UserPreferences(context: Context) {
 
@@ -28,17 +29,25 @@ class UserPreferences(context: Context) {
     }
 
     /**
-     * The sync server to use. Release builds always use [defaultUrl]: the server field is only shown
-     * in debug builds, so a server saved by an older version can't strand a user with no way back.
+     * The sync server to use by default, in order of precedence:
+     * 1. Debug builds only: a server the user saved in the server field (the field is only shown in
+     *    debug builds, so a server saved by an older version can't strand a release user).
+     * 2. The last valid server advertised by the project website's `config.json`
+     *    ([RemoteConfigRepository]), cached by [saveRemoteServerUrl]. Used in release builds too.
+     * 3. [defaultUrl], the server compiled into the app.
+     *
      * Other servers are still reachable through confirmed invite links, for that room only.
      */
-    fun getServerUrl(defaultUrl: String): String {
-        if (!BuildConfig.DEBUG) return defaultUrl
-        val saved = prefs.getString(KEY_SERVER_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
-        if (saved == null || saved == LEGACY_DEFAULT_SERVER_URL) {
-            return defaultUrl
-        }
-        return saved
+    fun getServerUrl(defaultUrl: String): String = resolveServerUrl(
+        isDebug = BuildConfig.DEBUG,
+        savedUrl = prefs.getString(KEY_SERVER_URL, null),
+        cachedRemoteUrl = prefs.getString(KEY_REMOTE_SERVER_URL, null),
+        defaultUrl = defaultUrl,
+    )
+
+    /** Caches the website-advertised sync server. [url] must already be validated and normalized. */
+    fun saveRemoteServerUrl(url: String) {
+        prefs.edit().putString(KEY_REMOTE_SERVER_URL, url.trim()).apply()
     }
 
     fun saveServerUrl(url: String) {
@@ -46,11 +55,34 @@ class UserPreferences(context: Context) {
         prefs.edit().putString(KEY_SERVER_URL, url.trim()).apply()
     }
 
-    private companion object {
-        const val PREFS_NAME = "jamwave_prefs"
-        const val KEY_CLIENT_ID = "client_id"
-        const val KEY_DISPLAY_NAME = "display_name"
-        const val KEY_SERVER_URL = "server_url"
-        const val LEGACY_DEFAULT_SERVER_URL = "http://140.238.245.51:8000"
+    companion object {
+        private const val PREFS_NAME = "jamwave_prefs"
+        private const val KEY_CLIENT_ID = "client_id"
+        private const val KEY_DISPLAY_NAME = "display_name"
+        private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_REMOTE_SERVER_URL = "remote_server_url"
+        private const val LEGACY_DEFAULT_SERVER_URL = "http://140.238.245.51:8000"
+
+        /**
+         * Pure precedence rule behind [getServerUrl]. A saved server equal to [defaultUrl] or the
+         * legacy default is treated as "no choice made", since joining a room saves whatever the
+         * field held, which is usually just the default.
+         */
+        internal fun resolveServerUrl(
+            isDebug: Boolean,
+            savedUrl: String?,
+            cachedRemoteUrl: String?,
+            defaultUrl: String,
+        ): String {
+            if (isDebug) {
+                val saved = savedUrl?.trim()?.takeIf { it.isNotEmpty() }
+                if (saved != null && saved != LEGACY_DEFAULT_SERVER_URL && saved != defaultUrl) {
+                    return saved
+                }
+            }
+            // Re-validated so a corrupt or hand-edited cache can't point the app somewhere odd.
+            val remote = cachedRemoteUrl?.let(RemoteConfigRepository::normalizeSyncServerUrl)
+            return remote ?: defaultUrl
+        }
     }
 }

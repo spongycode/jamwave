@@ -21,6 +21,7 @@ import com.spongycode.jamwave.data.ImportedPlaylist
 import com.spongycode.jamwave.data.PlaylistLink
 import com.spongycode.jamwave.data.PlaylistLinkParser
 import com.spongycode.jamwave.data.PlaylistSearchResult
+import com.spongycode.jamwave.data.RemoteConfigRepository
 import com.spongycode.jamwave.data.SavedPlaylist
 import com.spongycode.jamwave.data.SavedPlaylistStore
 import com.spongycode.jamwave.data.toOutgoingItem
@@ -237,6 +238,24 @@ object JamWaveCoordinator : RoomSocketListener {
         scope.launch(playlistIo) {
             val saved = store.getAll()
             _uiState.update { it.copy(savedPlaylists = saved) }
+        }
+        refreshRemoteServerUrl(userPrefs)
+    }
+
+    /**
+     * Asks the project website which sync server to use (once per process, from [init]) and caches
+     * a valid answer. The current server only changes when no room is active or being joined;
+     * otherwise the new value applies from the next room.
+     */
+    private fun refreshRemoteServerUrl(userPrefs: UserPreferences) {
+        scope.launch {
+            val remote = RemoteConfigRepository.fetchSyncServerUrl() ?: return@launch
+            userPrefs.saveRemoteServerUrl(remote)
+            val preferred = userPrefs.getServerUrl(BuildConfig.DEFAULT_SERVER_URL)
+            _uiState.update {
+                if (it.inRoom || it.isJoiningRoom || it.serverUrl == preferred) it
+                else it.copy(serverUrl = preferred)
+            }
         }
     }
 
@@ -490,7 +509,7 @@ object JamWaveCoordinator : RoomSocketListener {
         DeepLinkParser.normalizeHttpBaseUrl(a).trimEnd('/')
             .equals(DeepLinkParser.normalizeHttpBaseUrl(b).trimEnd('/'), ignoreCase = true)
 
-    /** The user's saved default server (an invite's server is never saved). */
+    /** The default server from [UserPreferences.getServerUrl] (an invite's server is never saved). */
     private fun savedServerUrl(): String =
         prefs?.getServerUrl(BuildConfig.DEFAULT_SERVER_URL) ?: BuildConfig.DEFAULT_SERVER_URL
 

@@ -15,6 +15,8 @@ if (invite) {
   history.replaceState(null, '', location.pathname);
 }
 
+void s.loadRemoteConfig();
+
 function App() {
   return (
     <>

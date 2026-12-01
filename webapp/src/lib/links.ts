@@ -56,6 +56,24 @@ export function parseAppInvite(search: string): { roomCode: string; serverUrl: s
   return { roomCode: code, serverUrl: valid };
 }
 
+/**
+ * Validates the sync server named in the site's /config.json: https only, a bare origin (no user
+ * info, port other than 443, path, query or fragment). Returns "https://host", or null if invalid.
+ */
+export function parseConfigServer(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let u: URL;
+  try {
+    u = new URL(raw.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' || !u.hostname || u.username || u.password) return null;
+  if (u.port && u.port !== '443') return null;
+  if ((u.pathname && u.pathname !== '/') || u.search || u.hash) return null;
+  return `https://${u.hostname}`;
+}
+
 /** Host shown to people for a server URL ("on <host>"). */
 export function serverHost(serverUrl: string): string {
   try { return new URL(normalizeHttpBaseUrl(serverUrl)).host; } catch { return serverUrl.replace(/^\w+:\/\//, ''); }

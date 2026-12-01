@@ -228,3 +228,19 @@ describe('links', () => {
     expect(safeThumbnailUrl('', '../../x')).toBe('');
   });
 });
+
+describe('parseConfigServer', () => {
+  it('accepts a bare https origin and normalizes it', async () => {
+    const { parseConfigServer } = await import('./links');
+    expect(parseConfigServer('https://140-238-245-51.sslip.io')).toBe('https://140-238-245-51.sslip.io');
+    expect(parseConfigServer(' https://sync.example.com/ ')).toBe('https://sync.example.com');
+    expect(parseConfigServer('https://sync.example.com:443')).toBe('https://sync.example.com');
+  });
+  it('rejects anything that is not a bare https origin', async () => {
+    const { parseConfigServer } = await import('./links');
+    for (const bad of ['http://sync.example.com', 'wss://sync.example.com', 'https://u:p@sync.example.com', 'https://sync.example.com:8000',
+      'https://sync.example.com/ws', 'https://sync.example.com/?x=1', 'https://sync.example.com/#a', 'not a url', '', 42, null, undefined]) {
+      expect(parseConfigServer(bad)).toBeNull();
+    }
+  });
+});

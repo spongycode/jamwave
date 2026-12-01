@@ -1,0 +1,6 @@
+# Caddy terminates TLS (certificates are automatic) and proxies to the sync server on localhost.
+# setup.sh writes this to /etc/caddy/Caddyfile with your hostname, e.g. 1-2-3-4.sslip.io for a
+# VM at 1.2.3.4 (sslip.io turns any IP into a hostname), or sync.example.com with your own DNS.
+SYNC_HOSTNAME {
+	reverse_proxy 127.0.0.1:8000
+}
