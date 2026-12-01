@@ -519,6 +519,8 @@ def test_add_tracks_appends_or_inserts_next_as_one_action() -> None:
     assert room.track_index == 0
     assert room.state_version == version + 1
     assert room.last_action_by == "Sam" and room.last_action_label == "added Chill (2 tracks)"
+    room.add_tracks(_bulk(1, "s"), added_by="Sam", label="Single", now_ms=1300)
+    assert room.last_action_label == "added Single (1 track)"
 
 
 def test_websocket_add_tracks_caps_and_validates() -> None:

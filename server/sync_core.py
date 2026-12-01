@@ -247,7 +247,8 @@ class RoomState:
             self._drop_suggestion_by_video_id(t.video_id)
 
         count = len(new_tracks)
-        what = f"{label} ({count} tracks)" if label else (new_tracks[0].title if count == 1 else f"{count} tracks")
+        noun = "track" if count == 1 else "tracks"
+        what = f"{label} ({count} {noun})" if label else (new_tracks[0].title if count == 1 else f"{count} tracks")
         if self.track_index == -1 or self.status == "IDLE":
             self._enter_buffering(start_idx, now)
             self.last_action_label = f"playing {what}"
