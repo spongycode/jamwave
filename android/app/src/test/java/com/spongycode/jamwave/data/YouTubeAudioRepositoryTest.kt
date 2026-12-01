@@ -47,4 +47,12 @@ class YouTubeAudioRepositoryTest {
         )
         assertNull(YouTubeAudioRepository.extractVideoId("https://example.com/playlist?list=123"))
     }
+
+    @Test
+    fun `cleanArtistName strips Topic suffix`() {
+        assertEquals("Arijit Singh", YouTubeAudioRepository.cleanArtistName("Arijit Singh - Topic"))
+        assertEquals("Coldplay", YouTubeAudioRepository.cleanArtistName("Coldplay"))
+        assertNull(YouTubeAudioRepository.cleanArtistName("  "))
+        assertNull(YouTubeAudioRepository.cleanArtistName(null))
+    }
 }

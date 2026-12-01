@@ -9,11 +9,20 @@ import com.spongycode.jamwave.BuildConfig
 import com.spongycode.jamwave.data.AppVersionInfo
 import com.spongycode.jamwave.data.DeepLinkInvite
 import com.spongycode.jamwave.data.DeepLinkParser
+import com.spongycode.jamwave.data.PlaylistLimitException
 import com.spongycode.jamwave.data.LyricLine
 import com.spongycode.jamwave.data.LyricsData
 import com.spongycode.jamwave.data.LyricsRepository
 import com.spongycode.jamwave.data.OkHttpDownloader
 import com.spongycode.jamwave.data.OutgoingAddTrack
+import com.spongycode.jamwave.data.OutgoingAddTracks
+import com.spongycode.jamwave.data.FilePlaylistStorage
+import com.spongycode.jamwave.data.ImportedPlaylist
+import com.spongycode.jamwave.data.PlaylistLink
+import com.spongycode.jamwave.data.PlaylistLinkParser
+import com.spongycode.jamwave.data.SavedPlaylist
+import com.spongycode.jamwave.data.SavedPlaylistStore
+import com.spongycode.jamwave.data.toOutgoingItem
 import com.spongycode.jamwave.data.OutgoingDismissSuggestion
 import com.spongycode.jamwave.data.OutgoingMoveTrack
 import com.spongycode.jamwave.data.OutgoingPause
@@ -83,6 +92,13 @@ sealed interface AppUpdateUiState {
     ) : AppUpdateUiState
 }
 
+sealed interface PlaylistImportState {
+    data object Idle : PlaylistImportState
+    data class Loading(val link: PlaylistLink) : PlaylistImportState
+    data class Loaded(val link: PlaylistLink, val playlist: ImportedPlaylist) : PlaylistImportState
+    data class Error(val link: PlaylistLink, val message: String) : PlaylistImportState
+}
+
 data class JamWaveUiState(
     val inRoom: Boolean = false,
     val displayName: String = "",
@@ -119,6 +135,8 @@ data class JamWaveUiState(
     val localAutoplay: Boolean = true,
     val dismissedSuggestionVideoIds: Set<String> = emptySet(),
     val updateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    val playlistImport: PlaylistImportState = PlaylistImportState.Idle,
+    val savedPlaylists: List<SavedPlaylist> = emptyList(),
 ) {
     val effectiveAutoplay: Boolean
         get() = if (roomState?.suggestionsSupported == true) roomState.autoplay else localAutoplay
@@ -168,6 +186,10 @@ object JamWaveCoordinator : RoomSocketListener {
     private var lastSearchedQuery: String? = null
     private var lastSearchedFilter: SearchFilter = SearchFilter.SONGS
     private var lyricsJob: Job? = null
+    private var playlistJob: Job? = null
+
+    @Volatile
+    private var playlistStore: SavedPlaylistStore? = null
     private var suggestionsJob: Job? = null
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
@@ -199,6 +221,12 @@ object JamWaveCoordinator : RoomSocketListener {
         }
         scope.launch(Dispatchers.IO) {
             UpdateRepository.cleanupStaleUpdateApks(appCtx.cacheDir)
+        }
+        val store = SavedPlaylistStore(FilePlaylistStorage(appCtx))
+        playlistStore = store
+        scope.launch(Dispatchers.IO) {
+            val saved = store.getAll()
+            _uiState.update { it.copy(savedPlaylists = saved) }
         }
     }
 
@@ -578,6 +606,18 @@ object JamWaveCoordinator : RoomSocketListener {
         val trimmed = query.trim()
         _uiState.update { it.copy(searchQuery = query, searchFilter = filter, searchError = null) }
 
+        val playlistLink = PlaylistLinkParser.parse(trimmed)
+        if (playlistLink != null) {
+            searchJob?.cancel()
+            lastSearchedQuery = null
+            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            loadPlaylist(playlistLink)
+            return
+        }
+        if (_uiState.value.playlistImport != PlaylistImportState.Idle) {
+            clearPlaylistImport()
+        }
+
         if (trimmed.length < 2) {
             searchJob?.cancel()
             lastSearchedQuery = null
@@ -623,6 +663,46 @@ object JamWaveCoordinator : RoomSocketListener {
                 }
             }
         }
+    }
+
+    private fun loadPlaylist(link: PlaylistLink) {
+        when (val current = _uiState.value.playlistImport) {
+            is PlaylistImportState.Loading -> if (current.link == link) return
+            is PlaylistImportState.Loaded -> if (current.link == link) return
+            else -> Unit
+        }
+        playlistJob?.cancel()
+        YouTubeAudioRepository.getCachedPlaylist(link)?.let { cached ->
+            _uiState.update { it.copy(playlistImport = PlaylistImportState.Loaded(link, cached)) }
+            return
+        }
+        _uiState.update { it.copy(playlistImport = PlaylistImportState.Loading(link)) }
+        playlistJob = scope.launch {
+            val next = try {
+                val playlist = YouTubeAudioRepository.fetchPlaylist(link)
+                if (playlist.tracks.isEmpty()) {
+                    PlaylistImportState.Error(link, PLAYLIST_ERROR_MESSAGE)
+                } else {
+                    PlaylistImportState.Loaded(link, playlist)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                PlaylistImportState.Error(link, PLAYLIST_ERROR_MESSAGE)
+            }
+            _uiState.update { it.copy(playlistImport = next) }
+        }
+    }
+
+    fun retryPlaylistImport() {
+        val link = (_uiState.value.playlistImport as? PlaylistImportState.Error)?.link ?: return
+        _uiState.update { it.copy(playlistImport = PlaylistImportState.Idle) }
+        loadPlaylist(link)
+    }
+
+    fun clearPlaylistImport() {
+        playlistJob?.cancel()
+        _uiState.update { it.copy(playlistImport = PlaylistImportState.Idle) }
     }
 
     fun ensureLyricsLoaded(track: TrackDto?) {
@@ -733,6 +813,85 @@ object JamWaveCoordinator : RoomSocketListener {
             }
         }
         wsClient.send(OutgoingAddTrack(baseStateVersion = version, playNow = playNow, track = track))
+    }
+
+    /**
+     * Adds many tracks as one room action (playlist import / saved playlist).
+     * [position] is [OutgoingAddTracks.POSITION_END] or [OutgoingAddTracks.POSITION_NEXT].
+     * Returns the number of tracks sent (capped at [OutgoingAddTracks.MAX_TRACKS]).
+     */
+    fun addTracks(tracks: List<TrackDto>, position: String, label: String): Int {
+        val items = tracks
+            .filter { it.videoId.isNotBlank() && it.title.isNotBlank() }
+            .take(OutgoingAddTracks.MAX_TRACKS)
+            .map { it.toOutgoingItem() }
+        if (items.isEmpty()) return 0
+        val cleanPosition = if (position == OutgoingAddTracks.POSITION_NEXT) {
+            OutgoingAddTracks.POSITION_NEXT
+        } else {
+            OutgoingAddTracks.POSITION_END
+        }
+        val addedIds = items.map { it.videoId }.toHashSet()
+        _uiState.update { cur ->
+            cur.copy(
+                dismissedSuggestionVideoIds = cur.dismissedSuggestionVideoIds - addedIds,
+                localSuggestions = cur.localSuggestions.filterNot { it.videoId in addedIds },
+            )
+        }
+        val sent = wsClient.send(
+            OutgoingAddTracks(
+                tracks = items,
+                position = cleanPosition,
+                label = label.trim().take(80),
+            ),
+        )
+        return if (sent) items.size else 0
+    }
+
+    fun saveImportedPlaylist(playlist: ImportedPlaylist): SavedPlaylist? {
+        val store = playlistStore ?: return null
+        val existing = store.findBySourceUrl(playlist.sourceUrl)
+        val saved = try {
+            store.save(
+                name = existing?.name ?: playlist.title,
+                tracks = playlist.tracks,
+                sourceUrl = playlist.sourceUrl,
+            )
+        } catch (e: PlaylistLimitException) {
+            _toastEvents.tryEmit(e.message ?: "Too many saved playlists")
+            return null
+        }
+        refreshSavedPlaylists()
+        return saved
+    }
+
+    fun saveQueueAsPlaylist(name: String): SavedPlaylist? {
+        val store = playlistStore ?: return null
+        val queue = _uiState.value.roomState?.queue.orEmpty()
+        if (queue.isEmpty()) return null
+        val saved = try {
+            store.save(name = name, tracks = queue, sourceUrl = null)
+        } catch (e: PlaylistLimitException) {
+            _toastEvents.tryEmit(e.message ?: "Too many saved playlists")
+            return null
+        }
+        refreshSavedPlaylists()
+        return saved
+    }
+
+    fun renameSavedPlaylist(id: String, newName: String) {
+        playlistStore?.rename(id, newName) ?: return
+        refreshSavedPlaylists()
+    }
+
+    fun deleteSavedPlaylist(id: String) {
+        playlistStore?.delete(id)
+        refreshSavedPlaylists()
+    }
+
+    private fun refreshSavedPlaylists() {
+        val all = playlistStore?.getAll() ?: return
+        _uiState.update { it.copy(savedPlaylists = all) }
     }
 
     fun dismissSuggestion(track: TrackDto) {
@@ -1142,6 +1301,9 @@ object JamWaveCoordinator : RoomSocketListener {
             )
         }
     }
+
+    private const val PLAYLIST_ERROR_MESSAGE =
+        "Couldn't open this playlist. Private playlists can't be imported; set it to unlisted and try again."
 
     fun generateRoomCode(): String {
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

@@ -92,6 +92,39 @@ data class OutgoingAddTrack(
     val insertIndex: Int? = null,
 )
 
+/** Track fields sent in a batch add; the server assigns queueItemId and addedBy. */
+@Serializable
+data class OutgoingTrackItem(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val durationMs: Long,
+    val thumbnailUrl: String,
+)
+
+fun TrackDto.toOutgoingItem(): OutgoingTrackItem = OutgoingTrackItem(
+    videoId = videoId,
+    title = title,
+    artist = artist,
+    durationMs = durationMs,
+    thumbnailUrl = thumbnailUrl,
+)
+
+/** Playlist import: adds many tracks as one action. [position] is "end" or "next". */
+@Serializable
+data class OutgoingAddTracks(
+    val type: String = "CMD_ADD_TRACKS",
+    val tracks: List<OutgoingTrackItem>,
+    val position: String = POSITION_END,
+    val label: String,
+) {
+    companion object {
+        const val POSITION_END = "end"
+        const val POSITION_NEXT = "next"
+        const val MAX_TRACKS = 200
+    }
+}
+
 @Serializable
 data class OutgoingSimpleCmd(
     val type: String,

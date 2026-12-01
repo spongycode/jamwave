@@ -94,6 +94,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Job
@@ -130,6 +131,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,14 +139,20 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.spongycode.jamwave.data.DeepLinkParser
+import com.spongycode.jamwave.data.ImportedPlaylist
 import com.spongycode.jamwave.data.LyricLine
 import com.spongycode.jamwave.data.LyricsRepository
 import com.spongycode.jamwave.data.MemberDto
+import com.spongycode.jamwave.data.OutgoingAddTracks
+import com.spongycode.jamwave.data.PlaylistLinkParser
 import com.spongycode.jamwave.data.SearchFilter
 import com.spongycode.jamwave.data.TrackDto
 import com.spongycode.jamwave.playback.ConnectionState
 import com.spongycode.jamwave.playback.JamWaveCoordinator
 import com.spongycode.jamwave.playback.JamWaveUiState
+import com.spongycode.jamwave.playback.PlaylistImportState
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -160,6 +168,7 @@ fun RoomScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     var renameDialogOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
+    var saveQueueDialogOpen by remember { mutableStateOf(false) }
     var lyricsVisible by remember { mutableStateOf(true) }
     var lyricsFullscreen by remember { mutableStateOf(false) }
     var searchInput by remember { mutableStateOf(uiState.searchQuery) }
@@ -168,6 +177,7 @@ fun RoomScreen(
     LaunchedEffect(uiState.roomCode) {
         shareDialogOpen = false
         renameDialogOpen = false
+        saveQueueDialogOpen = false
         searchExpanded = false
         lyricsFullscreen = false
     }
@@ -303,6 +313,7 @@ fun RoomScreen(
                 onSelect = { JamWaveCoordinator.selectTrack(it.queueItemId) },
                 onRemove = { JamWaveCoordinator.removeTrack(it.queueItemId) },
                 onMove = { queueItemId, toIndex -> JamWaveCoordinator.moveTrack(queueItemId, toIndex) },
+                onSaveQueue = { saveQueueDialogOpen = true },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -363,6 +374,32 @@ fun RoomScreen(
                     focusManager.clearFocus()
                     searchExpanded = false
                 },
+                onAddPlaylist = { tracks, mode, label ->
+                    val ordered = if (mode == PlaylistAddMode.SHUFFLE_IN) tracks.shuffled() else tracks
+                    val position = if (mode == PlaylistAddMode.PLAY_NEXT) {
+                        OutgoingAddTracks.POSITION_NEXT
+                    } else {
+                        OutgoingAddTracks.POSITION_END
+                    }
+                    val sent = JamWaveCoordinator.addTracks(ordered, position = position, label = label)
+                    if (sent > 0) {
+                        searchInput = ""
+                        JamWaveCoordinator.searchSongs("", immediate = true)
+                        focusManager.clearFocus()
+                        searchExpanded = false
+                        val where = if (mode == PlaylistAddMode.PLAY_NEXT) "to play next" else "to the queue"
+                        showStyledToast(message = "Added ${trackCountLabel(sent)} $where")
+                    } else {
+                        showStyledToast(message = "Couldn't add tracks. Check your connection.")
+                    }
+                },
+                onSaveImported = { playlist ->
+                    val saved = JamWaveCoordinator.saveImportedPlaylist(playlist)
+                    if (saved != null) {
+                        showStyledToast(message = "Saved to My playlists")
+                    }
+                },
+                onToast = { msg -> showStyledToast(message = msg) },
             )
         }
 
@@ -384,6 +421,26 @@ fun RoomScreen(
                 onShareLink = {
                     shareDialogOpen = false
                     shareRoomInvite(context, uiState.roomCode, inviteUrl)
+                },
+            )
+        }
+
+        if (saveQueueDialogOpen) {
+            val defaultName = remember(uiState.roomCode) {
+                val date = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date())
+                "Room ${uiState.roomCode} · $date"
+            }
+            PlaylistNameDialog(
+                title = "Save queue as playlist",
+                initialName = defaultName,
+                confirmLabel = "Save",
+                onDismiss = { saveQueueDialogOpen = false },
+                onConfirm = { name ->
+                    saveQueueDialogOpen = false
+                    val saved = JamWaveCoordinator.saveQueueAsPlaylist(name)
+                    if (saved != null) {
+                        showStyledToast(message = "Saved ${saved.name} (${trackCountLabel(saved.tracks.size)})")
+                    }
                 },
             )
         }
@@ -502,8 +559,13 @@ private fun FullScreenSearchOverlay(
     onClose: () -> Unit,
     onQueue: (TrackDto) -> Unit,
     onPlayNow: (TrackDto) -> Unit,
+    onAddPlaylist: (tracks: List<TrackDto>, mode: PlaylistAddMode, label: String) -> Unit,
+    onSaveImported: (ImportedPlaylist) -> Unit,
+    onToast: (String) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
+    var playlistsTab by rememberSaveable { mutableStateOf(false) }
+    val isPlaylistLink = remember(query) { PlaylistLinkParser.parse(query) != null }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
@@ -611,36 +673,35 @@ private fun FullScreenSearchOverlay(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SearchFilter.entries.forEach { filter ->
-                    val selected = uiState.searchFilter == filter
-                    Surface(
-                        color = if (selected) AccentViolet.copy(alpha = 0.22f) else CardDark,
-                        shape = CircleShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) AccentViolet else BorderSubtle,
-                        ),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { JamWaveCoordinator.setSearchFilter(filter) },
-                    ) {
-                        Text(
-                            text = filter.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (selected) AccentSoft else TextMuted,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                        )
-                    }
+                    SearchTabChip(
+                        label = filter.label,
+                        selected = !playlistsTab && uiState.searchFilter == filter,
+                        onClick = {
+                            playlistsTab = false
+                            JamWaveCoordinator.setSearchFilter(filter)
+                        },
+                    )
                 }
+                SearchTabChip(
+                    label = "Playlists",
+                    selected = playlistsTab,
+                    onClick = { playlistsTab = true },
+                )
             }
             Text(
-                text = if (uiState.searchFilter == SearchFilter.SONGS) {
-                    "Official audio tracks"
-                } else {
-                    "Music videos & mixes"
+                text = when {
+                    playlistsTab -> "On this phone"
+                    uiState.searchFilter == SearchFilter.SONGS -> "Official audio tracks"
+                    else -> "Music videos & mixes"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp),
             )
         }
 
@@ -656,13 +717,34 @@ private fun FullScreenSearchOverlay(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            SearchResultsList(
-                query = query,
-                uiState = uiState,
-                queuedVideoIds = queuedVideoIds,
-                onQueue = onQueue,
-                onPlayNow = onPlayNow,
-            )
+            when {
+                isPlaylistLink -> ImportPlaylistPane(
+                    state = uiState.playlistImport,
+                    onAdd = onAddPlaylist,
+                    onSave = {
+                        (uiState.playlistImport as? PlaylistImportState.Loaded)?.let {
+                            onSaveImported(it.playlist)
+                        }
+                    },
+                    onRetry = { JamWaveCoordinator.retryPlaylistImport() },
+                )
+                playlistsTab -> SavedPlaylistsPane(
+                    playlists = uiState.savedPlaylists,
+                    onAdd = onAddPlaylist,
+                    onRename = { id, name -> JamWaveCoordinator.renameSavedPlaylist(id, name) },
+                    onDelete = { id ->
+                        JamWaveCoordinator.deleteSavedPlaylist(id)
+                        onToast("Playlist deleted")
+                    },
+                )
+                else -> SearchResultsList(
+                    query = query,
+                    uiState = uiState,
+                    queuedVideoIds = queuedVideoIds,
+                    onQueue = onQueue,
+                    onPlayNow = onPlayNow,
+                )
+            }
         }
 
         // Keep a slim mini-player anchored at the bottom while searching
@@ -725,6 +807,34 @@ private fun FullScreenSearchOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchTabChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (selected) AccentViolet.copy(alpha = 0.22f) else CardDark,
+        shape = CircleShape,
+        border = BorderStroke(
+            1.dp,
+            if (selected) AccentViolet else BorderSubtle,
+        ),
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) AccentSoft else TextMuted,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 }
 
@@ -1243,6 +1353,7 @@ private fun UpNextQueueList(
     onSelect: (TrackDto) -> Unit,
     onRemove: (TrackDto) -> Unit,
     onMove: (queueItemId: String, toIndex: Int) -> Unit,
+    onSaveQueue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -1273,15 +1384,39 @@ private fun UpNextQueueList(
                 style = MaterialTheme.typography.titleMedium,
                 color = TextPrimary,
             )
-            Text(
-                text = when {
-                    queue.size > 1 -> "${queue.size} tracks • swipe left to delete"
-                    queue.size == 1 -> "1 track • swipe left to delete"
-                    else -> "0 tracks"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = when {
+                        queue.size > 1 -> "${queue.size} tracks • swipe left to delete"
+                        queue.size == 1 -> "1 track • swipe left to delete"
+                        else -> "0 tracks"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (queue.isNotEmpty()) {
+                    Text(
+                        text = "Save",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentSoft,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onSaveQueue)
+                            .semantics { contentDescription = "Save queue as playlist" }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
 
         if (displayQueue.isEmpty() && suggestions.isEmpty()) {

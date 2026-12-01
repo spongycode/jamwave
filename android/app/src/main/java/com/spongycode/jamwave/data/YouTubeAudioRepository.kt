@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
@@ -22,6 +23,18 @@ enum class SearchFilter(val label: String) {
     SONGS("Songs"),
     VIDEOS("Videos"),
 }
+
+/** A playlist fetched from YouTube for previewing / importing into a room. */
+data class ImportedPlaylist(
+    val playlistId: String,
+    val title: String,
+    val uploader: String,
+    val thumbnailUrl: String,
+    val tracks: List<TrackDto>,
+    /** True when the playlist has more playable items than [YouTubeAudioRepository.MAX_PLAYLIST_TRACKS]. */
+    val truncated: Boolean,
+    val sourceUrl: String,
+)
 
 data class ResolvedAudio(
     val videoId: String,
@@ -47,6 +60,10 @@ object YouTubeAudioRepository {
     private val searchCache = LruSearchCache<List<TrackDto>>(maxEntries = 25)
     private val suggestionsCache = LruSearchCache<List<TrackDto>>(maxEntries = 30)
     private val streamRelatedCache = LruSearchCache<List<TrackDto>>(maxEntries = 30)
+    private val playlistCache = LruSearchCache<ImportedPlaylist>(maxEntries = 10)
+
+    const val MAX_PLAYLIST_TRACKS = 200
+    private const val MAX_PLAYLIST_PAGES = 20
 
     @Volatile
     private var initialized = false
@@ -138,6 +155,71 @@ object YouTubeAudioRepository {
         }
         filterSuggestedTracks(relatedTracks, cleanSeed, excludeVideoIds)
     }
+
+    fun getCachedPlaylist(link: PlaylistLink): ImportedPlaylist? = playlistCache.get(link.fetchUrl)
+
+    /**
+     * Fetches a playlist (or mix) on device, following continuation pages until
+     * [MAX_PLAYLIST_TRACKS] playable tracks or the end of the list.
+     */
+    suspend fun fetchPlaylist(link: PlaylistLink): ImportedPlaylist = withContext(Dispatchers.IO) {
+        init()
+        playlistCache.get(link.fetchUrl)?.let { return@withContext it }
+
+        val youtube = ServiceList.YouTube
+        val info = PlaylistInfo.getInfo(youtube, link.fetchUrl)
+        val tracks = ArrayList<TrackDto>(MAX_PLAYLIST_TRACKS)
+        val seen = HashSet<String>()
+        var hasMore = appendPlaylistItems(info.relatedItems, tracks, seen)
+        var nextPage = info.nextPage
+        var pages = 0
+        while (!hasMore && Page.isValid(nextPage) && pages < MAX_PLAYLIST_PAGES) {
+            val page = PlaylistInfo.getMoreItems(youtube, link.fetchUrl, nextPage)
+            hasMore = appendPlaylistItems(page.items, tracks, seen)
+            nextPage = page.nextPage
+            pages++
+        }
+        // Stopped at the track or page cap with more pages left: there may be more (mixes never end).
+        val truncated = hasMore || Page.isValid(nextPage)
+        // Mix extractors derive the cover from the list id, which breaks for RDCLAK.. albums.
+        val playlistThumb = if (link.playlistId.startsWith("RD")) null else info.thumbnails.lastOrNull()?.url
+
+        val playlist = ImportedPlaylist(
+            playlistId = link.playlistId,
+            title = info.name?.takeIf { it.isNotBlank() } ?: "YouTube playlist",
+            uploader = cleanArtistName(info.uploaderName).orEmpty(),
+            thumbnailUrl = playlistThumb
+                ?: tracks.firstOrNull()?.thumbnailUrl
+                ?: "",
+            tracks = tracks,
+            truncated = truncated,
+            sourceUrl = PlaylistLinkParser.canonicalUrl(link.playlistId),
+        )
+        playlistCache.put(link.fetchUrl, playlist)
+        playlist
+    }
+
+    /** Appends playable items; returns true once the cap is hit with items left over. */
+    private fun appendPlaylistItems(
+        items: List<InfoItem>,
+        into: MutableList<TrackDto>,
+        seen: MutableSet<String>,
+    ): Boolean {
+        for (item in items) {
+            if (item !is StreamInfoItem || item.duration <= 0) continue
+            val track = toTrackDto(item, defaultArtist = "YouTube")?.let {
+                it.copy(artist = cleanArtistName(it.artist) ?: "YouTube")
+            } ?: continue
+            if (!seen.add(track.videoId)) continue
+            if (into.size >= MAX_PLAYLIST_TRACKS) return true
+            into.add(track)
+        }
+        return false
+    }
+
+    /** Strips YouTube's auto-generated " - Topic" channel suffix from artist names. */
+    internal fun cleanArtistName(raw: String?): String? =
+        raw?.replace(Regex("\\s*-\\s*Topic$", RegexOption.IGNORE_CASE), "")?.trim()?.takeIf { it.isNotEmpty() }
 
     fun getCachedSubtitleUrl(videoId: String): String? = streamCache[videoId]?.subtitleUrl
 

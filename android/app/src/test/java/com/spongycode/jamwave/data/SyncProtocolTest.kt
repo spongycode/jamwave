@@ -1,6 +1,7 @@
 package com.spongycode.jamwave.data
 
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -84,5 +85,34 @@ class SyncProtocolTest {
         assertEquals(true, atEndAutoOn.hasNextInQueueOrAutoplay)
         assertEquals(false, atEndAutoOn.copy(autoplay = false).hasNextInQueueOrAutoplay)
         assertEquals(false, atEndAutoOn.copy(suggestions = emptyList()).hasNextInQueueOrAutoplay)
+    }
+
+    @Test
+    fun `add tracks command encodes the playlist import shape`() {
+        val track = TrackDto(
+            queueItemId = "ignored",
+            videoId = "v1",
+            title = "Song",
+            artist = "Artist",
+            durationMs = 123_000L,
+            thumbnailUrl = "https://i.ytimg.com/vi/v1/hqdefault.jpg",
+            addedBy = "ignored",
+        )
+        val json = protocolJson.parseToJsonElement(
+            protocolJson.encodeToString(
+                OutgoingAddTracks(
+                    tracks = listOf(track.toOutgoingItem()),
+                    position = OutgoingAddTracks.POSITION_NEXT,
+                    label = "Road Trip",
+                ),
+            ),
+        ).jsonObject
+        assertEquals(setOf("type", "tracks", "position", "label"), json.keys)
+        assertEquals("CMD_ADD_TRACKS", json["type"]?.jsonPrimitive?.content)
+        assertEquals("next", json["position"]?.jsonPrimitive?.content)
+        assertEquals("Road Trip", json["label"]?.jsonPrimitive?.content)
+        val item = json["tracks"]!!.jsonArray.single().jsonObject
+        assertEquals(setOf("videoId", "title", "artist", "durationMs", "thumbnailUrl"), item.keys)
+        assertEquals("123000", item["durationMs"]?.jsonPrimitive?.content)
     }
 }
