@@ -13,10 +13,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spongycode.jamwave.data.DeepLinkInvite
 import com.spongycode.jamwave.data.DeepLinkParser
 import com.spongycode.jamwave.data.UpdateRepository
 import com.spongycode.jamwave.playback.JamWaveCoordinator
 import com.spongycode.jamwave.ui.JamWaveTheme
+import com.spongycode.jamwave.ui.JoinInviteDialog
 import com.spongycode.jamwave.ui.JoinScreen
 import com.spongycode.jamwave.ui.RoomScreen
 
@@ -54,8 +56,8 @@ class MainActivity : ComponentActivity() {
                         updateState = uiState.updateState,
                         onClearJoinError = { JamWaveCoordinator.clearJoinError() },
                         onClearPendingInvite = { JamWaveCoordinator.setPendingInvite(null) },
-                        onCheckForUpdate = { server ->
-                            JamWaveCoordinator.checkForAppUpdate(serverUrl = server, manual = true)
+                        onCheckForUpdate = {
+                            JamWaveCoordinator.checkForAppUpdate(manual = true)
                         },
                         onStartUpdate = { info ->
                             JamWaveCoordinator.startAppUpdate(this, info)
@@ -75,12 +77,7 @@ class MainActivity : ComponentActivity() {
                             JamWaveCoordinator.saveDisplayName(name)
                             val invite = JamWaveCoordinator.uiState.value.pendingInvite
                             if (invite != null) {
-                                requestNotificationsIfNeeded()
-                                JamWaveCoordinator.joinRoom(
-                                    context = this,
-                                    roomCode = invite.roomCode,
-                                    serverUrl = invite.serverUrl ?: JamWaveCoordinator.uiState.value.serverUrl,
-                                )
+                                startInviteJoin(invite)
                             }
                         },
                         onCreateRoom = { serverUrl ->
@@ -96,6 +93,16 @@ class MainActivity : ComponentActivity() {
                     RoomScreen(
                         uiState = uiState,
                         onLeave = { JamWaveCoordinator.leaveRoom() },
+                    )
+                }
+                uiState.inviteToConfirm?.let { invite ->
+                    JoinInviteDialog(
+                        invite = invite,
+                        onJoin = {
+                            requestNotificationsIfNeeded()
+                            JamWaveCoordinator.joinInvite(this, invite)
+                        },
+                        onCancel = { JamWaveCoordinator.setInviteToConfirm(null) },
                     )
                 }
             }
@@ -119,15 +126,22 @@ class MainActivity : ComponentActivity() {
             JamWaveCoordinator.setPendingInvite(invite)
             return
         }
-        if (state.inRoom && state.roomCode == invite.roomCode) {
+        if (state.inRoom && state.roomCode == invite.roomCode &&
+            !JamWaveCoordinator.inviteNeedsConfirmation(invite)
+        ) {
+            return
+        }
+        startInviteJoin(invite)
+    }
+
+    /** Joins right away on the current server; a link naming another server asks first. */
+    private fun startInviteJoin(invite: DeepLinkInvite) {
+        if (JamWaveCoordinator.inviteNeedsConfirmation(invite)) {
+            JamWaveCoordinator.setInviteToConfirm(invite)
             return
         }
         requestNotificationsIfNeeded()
-        JamWaveCoordinator.joinRoom(
-            context = this,
-            roomCode = invite.roomCode,
-            serverUrl = invite.serverUrl ?: state.serverUrl,
-        )
+        JamWaveCoordinator.joinInvite(this, invite)
     }
 
     private fun requestNotificationsIfNeeded() {

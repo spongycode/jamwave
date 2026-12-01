@@ -44,6 +44,30 @@ class DeepLinkParserTest {
     }
 
     @Test
+    fun `rejects invite links whose server is not https`() {
+        assertNull(
+            DeepLinkParser.parseRoomInviteUri(
+                "https://jamwave.pages.dev/join/ab12cd?server=http%3A%2F%2Fcustom.example.com",
+            ),
+        )
+        assertNull(
+            DeepLinkParser.parseRoomInviteUri("jamwave://join/ab12cd?server=ws%3A%2F%2Fcustom.example.com"),
+        )
+        assertNull(DeepLinkParser.parseRoomInviteUri("jamwave://join/ab12cd?server=custom.example.com"))
+        assertNull(
+            DeepLinkParser.parseRoomInviteUri(
+                "jamwave://join/ab12cd?server=https%3A%2F%2Fuser%40custom.example.com",
+            ),
+        )
+        assertNull(DeepLinkParser.parseRoomInviteUri("http://140.238.245.51:8000/join/ab12cd"))
+
+        assertEquals(
+            DeepLinkInvite(roomCode = "AB12CD", serverUrl = "https://custom.example.com"),
+            DeepLinkParser.parseRoomInviteUri("jamwave://join/ab12cd?server=wss%3A%2F%2Fcustom.example.com"),
+        )
+    }
+
+    @Test
     fun `builds http invite url from ws, http, or decoupled web host`() {
         assertEquals(
             "https://140-238-245-51.sslip.io/join/JAM42X",

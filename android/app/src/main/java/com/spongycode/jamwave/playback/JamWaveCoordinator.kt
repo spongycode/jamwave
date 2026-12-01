@@ -130,6 +130,8 @@ data class JamWaveUiState(
     val localOutputOffsetMs: Long = 0L,
     val seekingNotice: String? = null,
     val pendingInvite: DeepLinkInvite? = null,
+    /** An invite naming a different sync server; joined only after the user confirms. */
+    val inviteToConfirm: DeepLinkInvite? = null,
     val isJoiningRoom: Boolean = false,
     val joinError: String? = null,
     val isLoadingSuggestions: Boolean = false,
@@ -195,6 +197,9 @@ object JamWaveCoordinator : RoomSocketListener {
 
     @Volatile
     private var playlistStore: SavedPlaylistStore? = null
+
+    /** Saved-playlist file I/O: off the main thread, one operation at a time. */
+    private val playlistIo = Dispatchers.IO.limitedParallelism(1)
     private var suggestionsJob: Job? = null
     private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
@@ -229,16 +234,14 @@ object JamWaveCoordinator : RoomSocketListener {
         }
         val store = SavedPlaylistStore(FilePlaylistStorage(appCtx))
         playlistStore = store
-        scope.launch(Dispatchers.IO) {
+        scope.launch(playlistIo) {
             val saved = store.getAll()
             _uiState.update { it.copy(savedPlaylists = saved) }
         }
     }
 
-    fun checkForAppUpdate(
-        serverUrl: String = _uiState.value.serverUrl,
-        manual: Boolean = false,
-    ) {
+    /** Checks `version.json` on the project website (never the sync server). */
+    fun checkForAppUpdate(manual: Boolean = false) {
         val current = _uiState.value.updateState
         if (current is AppUpdateUiState.Downloading || current is AppUpdateUiState.ReadyToInstall) {
             return
@@ -251,7 +254,7 @@ object JamWaveCoordinator : RoomSocketListener {
         }
         updateCheckJob?.cancel()
         updateCheckJob = scope.launch {
-            val result = UpdateRepository.checkForUpdate(serverUrl)
+            val result = UpdateRepository.checkForUpdate()
             result.fold(
                 onSuccess = { info ->
                     val currentCode = BuildConfig.VERSION_CODE
@@ -294,7 +297,7 @@ object JamWaveCoordinator : RoomSocketListener {
         var lastReportedPct = -1
         updateDownloadJob = scope.launch {
             val result = UpdateRepository.downloadApk(
-                cacheDir = appCtx.cacheDir,
+                context = appCtx,
                 info = info,
                 onProgress = { progress ->
                     val pct = (progress * 100f).toInt()
@@ -324,7 +327,7 @@ object JamWaveCoordinator : RoomSocketListener {
                         )
                     }
                     if (allowed) {
-                        installPendingApk(context)
+                        installPendingApk(appCtx)
                     }
                 },
                 onFailure = { err ->
@@ -459,11 +462,44 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update { it.copy(pendingInvite = invite) }
     }
 
+    /** True when [invite] names a sync server other than the current one, so the user must confirm. */
+    fun inviteNeedsConfirmation(invite: DeepLinkInvite): Boolean {
+        val linkServer = invite.serverUrl ?: return false
+        return !isSameServer(linkServer, _uiState.value.serverUrl)
+    }
+
+    fun setInviteToConfirm(invite: DeepLinkInvite?) {
+        _uiState.update { it.copy(inviteToConfirm = invite, pendingInvite = null) }
+    }
+
+    /**
+     * Joins an invite link's room. A link-supplied server is used for this session only and is
+     * never saved as the default.
+     */
+    fun joinInvite(context: Context, invite: DeepLinkInvite) {
+        _uiState.update { it.copy(inviteToConfirm = null) }
+        joinRoom(
+            context = context,
+            roomCode = invite.roomCode,
+            serverUrl = invite.serverUrl ?: _uiState.value.serverUrl,
+            persistServer = false,
+        )
+    }
+
+    private fun isSameServer(a: String, b: String): Boolean =
+        DeepLinkParser.normalizeHttpBaseUrl(a).trimEnd('/')
+            .equals(DeepLinkParser.normalizeHttpBaseUrl(b).trimEnd('/'), ignoreCase = true)
+
+    /** The user's saved default server (an invite's server is never saved). */
+    private fun savedServerUrl(): String =
+        prefs?.getServerUrl(BuildConfig.DEFAULT_SERVER_URL) ?: BuildConfig.DEFAULT_SERVER_URL
+
     fun clearJoinError() {
         _uiState.update { it.copy(joinError = null) }
     }
 
-    fun joinRoom(context: Context, roomCode: String, serverUrl: String) {
+    /** [persistServer] false keeps [serverUrl] for this session only (invite links). */
+    fun joinRoom(context: Context, roomCode: String, serverUrl: String, persistServer: Boolean = true) {
         val cleanCode = roomCode.trim().uppercase().filter { it.isLetterOrDigit() }.take(8)
         if (cleanCode.length < 3) {
             if (_uiState.value.inRoom) {
@@ -488,6 +524,7 @@ object JamWaveCoordinator : RoomSocketListener {
                     roomCode = cleanCode,
                     serverUrl = cleanUrl,
                     create = false,
+                    persistServer = persistServer,
                 )
                 RoomCheckResult.NotFound -> {
                     val msg = "Room $cleanCode doesn't exist or has expired"
@@ -510,11 +547,19 @@ object JamWaveCoordinator : RoomSocketListener {
         }
     }
 
-    private fun enterRoom(context: Context, roomCode: String, serverUrl: String, create: Boolean) {
+    private fun enterRoom(
+        context: Context,
+        roomCode: String,
+        serverUrl: String,
+        create: Boolean,
+        persistServer: Boolean = true,
+    ) {
         val cleanName = _uiState.value.displayName.trim().ifEmpty { "Listener" }
         val cleanCode = roomCode.trim().uppercase().ifEmpty { generateRoomCode() }
         val cleanUrl = serverUrl.trim().ifEmpty { BuildConfig.DEFAULT_SERVER_URL }
-        prefs?.saveServerUrl(cleanUrl)
+        if (persistServer) {
+            prefs?.saveServerUrl(cleanUrl)
+        }
 
         ensurePlaybackServiceBound(context)
         lyricsJob?.cancel()
@@ -586,7 +631,8 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update {
             JamWaveUiState(
                 displayName = it.displayName,
-                serverUrl = it.serverUrl,
+                // Back to the saved default: an invite's server was for that session only.
+                serverUrl = savedServerUrl(),
                 localOutputOffsetMs = it.localOutputOffsetMs,
                 searchFilter = it.searchFilter,
                 updateState = it.updateState,
@@ -930,50 +976,64 @@ object JamWaveCoordinator : RoomSocketListener {
         return if (sent) items.size else 0
     }
 
-    fun saveImportedPlaylist(playlist: ImportedPlaylist): SavedPlaylist? {
-        val store = playlistStore ?: return null
-        val existing = store.findBySourceUrl(playlist.sourceUrl)
-        val saved = try {
-            store.save(
-                name = existing?.name ?: playlist.title,
-                tracks = playlist.tracks,
-                sourceUrl = playlist.sourceUrl,
-            )
-        } catch (e: PlaylistLimitException) {
-            _toastEvents.tryEmit(e.message ?: "Too many saved playlists")
-            return null
+    /**
+     * Saves (or updates, by source URL) an imported playlist off the main thread.
+     * [onSaved] runs on the main thread once it is stored; a full store shows a toast instead.
+     */
+    fun saveImportedPlaylist(playlist: ImportedPlaylist, onSaved: (SavedPlaylist) -> Unit = {}) {
+        val store = playlistStore ?: return
+        scope.launch {
+            val saved = updateSavedPlaylists {
+                val existing = store.findBySourceUrl(playlist.sourceUrl)
+                store.save(
+                    name = existing?.name ?: playlist.title,
+                    tracks = playlist.tracks,
+                    sourceUrl = playlist.sourceUrl,
+                )
+            }
+            if (saved != null) onSaved(saved)
         }
-        refreshSavedPlaylists()
-        return saved
     }
 
-    fun saveQueueAsPlaylist(name: String): SavedPlaylist? {
-        val store = playlistStore ?: return null
+    /** Saves the current queue as a playlist off the main thread; [onSaved] runs on main. */
+    fun saveQueueAsPlaylist(name: String, onSaved: (SavedPlaylist) -> Unit = {}) {
+        val store = playlistStore ?: return
         val queue = _uiState.value.roomState?.queue.orEmpty()
-        if (queue.isEmpty()) return null
-        val saved = try {
-            store.save(name = name, tracks = queue, sourceUrl = null)
-        } catch (e: PlaylistLimitException) {
-            _toastEvents.tryEmit(e.message ?: "Too many saved playlists")
-            return null
+        if (queue.isEmpty()) return
+        scope.launch {
+            val saved = updateSavedPlaylists { store.save(name = name, tracks = queue, sourceUrl = null) }
+            if (saved != null) onSaved(saved)
         }
-        refreshSavedPlaylists()
-        return saved
     }
 
     fun renameSavedPlaylist(id: String, newName: String) {
-        playlistStore?.rename(id, newName) ?: return
-        refreshSavedPlaylists()
+        val store = playlistStore ?: return
+        scope.launch { updateSavedPlaylists { store.rename(id, newName) } }
     }
 
     fun deleteSavedPlaylist(id: String) {
-        playlistStore?.delete(id)
-        refreshSavedPlaylists()
+        val store = playlistStore ?: return
+        scope.launch { updateSavedPlaylists { store.delete(id) } }
     }
 
-    private fun refreshSavedPlaylists() {
-        val all = playlistStore?.getAll() ?: return
+    /**
+     * Runs [op] on the serial playlist I/O dispatcher, then publishes the store's current list.
+     * Serial, so updates land in the order they were requested. Returns [op]'s result, or null
+     * when the store is full (a toast explains why).
+     */
+    private suspend fun <T> updateSavedPlaylists(op: () -> T): T? {
+        val store = playlistStore ?: return null
+        val (result, all) = withContext(playlistIo) {
+            val result = try {
+                op()
+            } catch (e: PlaylistLimitException) {
+                _toastEvents.tryEmit(e.message ?: "Too many saved playlists")
+                null
+            }
+            result to store.getAll()
+        }
         _uiState.update { it.copy(savedPlaylists = all) }
+        return result
     }
 
     fun dismissSuggestion(track: TrackDto) {
@@ -1375,7 +1435,8 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update {
             JamWaveUiState(
                 displayName = it.displayName,
-                serverUrl = it.serverUrl,
+                // Back to the saved default: an invite's server was for that session only.
+                serverUrl = savedServerUrl(),
                 localOutputOffsetMs = it.localOutputOffsetMs,
                 searchFilter = it.searchFilter,
                 updateState = it.updateState,

@@ -10,7 +10,7 @@ plugins {
 
 val appMajor = 0
 val appMinor = 3
-val appPatch = 2
+val appPatch = 3
 val computedVersionCode = appMajor * 10_000 + appMinor * 100 + appPatch
 val computedVersionName = "$appMajor.$appMinor.$appPatch"
 

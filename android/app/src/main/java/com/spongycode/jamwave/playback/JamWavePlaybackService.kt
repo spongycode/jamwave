@@ -26,6 +26,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.spongycode.jamwave.MainActivity
 import com.spongycode.jamwave.data.RoomStateDto
 import com.spongycode.jamwave.data.TrackDto
+import com.spongycode.jamwave.data.Thumbnails
 import com.spongycode.jamwave.data.YouTubeAudioRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +41,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Background MediaSessionService owning ExoPlayer, MediaCache progressive playback,
- * future-scheduled synchronized starts, and the 400ms continuous drift-correction loop.
+ * future-scheduled synchronized starts, and the 250ms continuous drift-correction loop.
  */
 @OptIn(UnstableApi::class)
 class JamWavePlaybackService : MediaSessionService() {
@@ -256,13 +257,13 @@ class JamWavePlaybackService : MediaSessionService() {
                 val metadata = MediaMetadata.Builder()
                     .setTitle(track.title)
                     .setArtist(track.artist)
-                    .setArtworkUri(track.thumbnailUrl.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                    .setArtworkUri(Uri.parse(Thumbnails.safeUrl(track.thumbnailUrl, track.videoId)))
                     .build()
 
                 val mediaItem = MediaItem.Builder()
                     .setMediaId(track.videoId)
                     .setUri(resolved.streamUrl)
-                    .setCustomCacheKey(track.videoId)
+                    .setCustomCacheKey(MediaCacheHolder.cacheKey(track.videoId, resolved.itag))
                     .setMediaMetadata(metadata)
                     .build()
 
@@ -534,7 +535,10 @@ class JamWavePlaybackService : MediaSessionService() {
         prefetchJob = serviceScope.launch(Dispatchers.IO) {
             try {
                 val resolved = YouTubeAudioRepository.resolveAudioStream(nextTrack.videoId)
-                MediaCacheHolder.prefetchToCache(resolved.streamUrl, nextTrack.videoId)
+                MediaCacheHolder.prefetchToCache(
+                    resolved.streamUrl,
+                    MediaCacheHolder.cacheKey(nextTrack.videoId, resolved.itag),
+                )
             } catch (_: Exception) {
                 // Pre-fetch is best-effort; playback resolves on demand if skipped before caching completes.
             }

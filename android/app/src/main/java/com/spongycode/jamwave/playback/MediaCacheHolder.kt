@@ -62,6 +62,9 @@ object MediaCacheHolder {
 
     fun buildMediaSourceFactory(): DataSource.Factory = cacheDataSourceFactory
 
+    /** Cache key per video and format, so bytes of different formats (m4a / webm) never mix. */
+    fun cacheKey(videoId: String, itag: Int): String = "$videoId:$itag"
+
     fun prefetchToCache(streamUrl: String, cacheKey: String, bytesToPrefetch: Long = 512 * 1024L) {
         if (!initialized) return
         val dataSource = cacheDataSourceFactory.createDataSource()

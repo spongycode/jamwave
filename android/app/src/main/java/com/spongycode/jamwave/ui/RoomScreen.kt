@@ -140,6 +140,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.spongycode.jamwave.data.DeepLinkParser
+import com.spongycode.jamwave.data.Thumbnails
 import com.spongycode.jamwave.data.ImportedPlaylist
 import com.spongycode.jamwave.data.LyricLine
 import com.spongycode.jamwave.data.LyricsRepository
@@ -416,8 +417,7 @@ fun RoomScreen(
                     }
                 },
                 onSaveImported = { playlist ->
-                    val saved = JamWaveCoordinator.saveImportedPlaylist(playlist)
-                    if (saved != null) {
+                    JamWaveCoordinator.saveImportedPlaylist(playlist) {
                         showStyledToast(message = "Saved to My playlists")
                     }
                 },
@@ -459,8 +459,7 @@ fun RoomScreen(
                 onDismiss = { saveQueueDialogOpen = false },
                 onConfirm = { name ->
                     saveQueueDialogOpen = false
-                    val saved = JamWaveCoordinator.saveQueueAsPlaylist(name)
-                    if (saved != null) {
+                    JamWaveCoordinator.saveQueueAsPlaylist(name) { saved ->
                         showStyledToast(message = "Saved ${saved.name} (${trackCountLabel(saved.tracks.size)})")
                     }
                 },
@@ -795,7 +794,7 @@ private fun FullScreenSearchOverlay(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     AsyncImage(
-                        model = active.thumbnailUrl,
+                        model = Thumbnails.safeUrl(active.thumbnailUrl, active.videoId),
                         contentDescription = active.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
@@ -1616,7 +1615,7 @@ private fun UpNextQueueList(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             AsyncImage(
-                                model = track.thumbnailUrl,
+                                model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
                                 contentDescription = track.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
@@ -1874,7 +1873,7 @@ private fun SuggestedTrackRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             AsyncImage(
-                model = track.thumbnailUrl,
+                model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
                 contentDescription = track.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -1987,7 +1986,7 @@ private fun SearchResultsList(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         AsyncImage(
-                            model = item.thumbnailUrl,
+                            model = Thumbnails.safeUrl(item.thumbnailUrl, item.videoId),
                             contentDescription = item.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
@@ -2652,9 +2651,9 @@ private fun VinylArtworkDisc(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (track != null && track.thumbnailUrl.isNotBlank()) {
+        if (track != null) {
             AsyncImage(
-                model = track.thumbnailUrl,
+                model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
                 contentDescription = track.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

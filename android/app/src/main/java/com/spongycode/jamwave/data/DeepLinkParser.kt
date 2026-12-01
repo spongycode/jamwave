@@ -11,8 +11,12 @@ data class DeepLinkInvite(
 )
 
 /**
- * Parses JamWave room invite links (`jamwave://join/<CODE>` or `http(s)://<host>/join/<CODE>`)
+ * Parses JamWave room invite links (`jamwave://join/<CODE>` or `https://<host>/join/<CODE>`)
  * and builds shareable HTTP invite URLs decoupled cleanly from the WebSocket sync host.
+ *
+ * A sync server taken from a link (`?server=` or a non-web invite host) must be https; links
+ * naming any other server are rejected. Callers must still ask the user before joining a
+ * link-supplied server that differs from the current one.
  */
 object DeepLinkParser {
 
@@ -46,7 +50,7 @@ object DeepLinkParser {
                 }
                 val code = sanitizeRoomCode(rawCode) ?: return null
                 val customServer = query["server"]?.takeIf { it.isNotBlank() }
-                    ?.let { normalizeHttpBaseUrl(it) }
+                    ?.let { httpsServerOrNull(it) ?: return null }
                 DeepLinkInvite(roomCode = code, serverUrl = customServer)
             }
             "http", "https" -> {
@@ -59,9 +63,9 @@ object DeepLinkParser {
                 val host = uri.host?.lowercase().orEmpty()
                 val customServer = query["server"]?.takeIf { it.isNotBlank() }
                 val resolvedServer = when {
-                    customServer != null -> normalizeHttpBaseUrl(customServer)
+                    customServer != null -> httpsServerOrNull(customServer) ?: return null
                     host in webHosts || host.endsWith(".pages.dev") -> null
-                    else -> "$scheme://$authority"
+                    else -> httpsServerOrNull("$scheme://$authority") ?: return null
                 }
                 DeepLinkInvite(roomCode = code, serverUrl = resolvedServer)
             }
@@ -107,6 +111,24 @@ object DeepLinkParser {
                 rawBase.startsWith("http://", ignoreCase = true) -> rawBase
             else -> "http://$rawBase"
         }
+    }
+
+    /**
+     * Normalizes a link-supplied sync server (`wss://` becomes `https://`) and returns it only if
+     * it is `https` with a host and no user info; otherwise null.
+     */
+    fun httpsServerOrNull(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val normalized = normalizeHttpBaseUrl(trimmed)
+        if (!normalized.startsWith("https://", ignoreCase = true)) return null
+        val uri = try {
+            URI(normalized)
+        } catch (_: Exception) {
+            return null
+        }
+        if (uri.host.isNullOrBlank() || uri.rawUserInfo != null) return null
+        return normalized
     }
 
     private fun sanitizeRoomCode(raw: String?): String? {

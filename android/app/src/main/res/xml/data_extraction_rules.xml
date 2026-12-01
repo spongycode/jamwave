@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 and higher. jamwave_prefs holds the per-install client id; restoring or transferring
+    it would give two devices the same id, so it is left out. Saved playlists (files/) still go.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="jamwave_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="jamwave_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

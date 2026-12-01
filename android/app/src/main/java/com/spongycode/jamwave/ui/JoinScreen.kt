@@ -45,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -102,8 +104,9 @@ fun JoinScreen(
     var roomCode by rememberSaveable(pendingInvite?.roomCode) {
         mutableStateOf(pendingInvite?.roomCode.orEmpty())
     }
-    var serverUrl by rememberSaveable(initialServerUrl, pendingInvite?.serverUrl) {
-        mutableStateOf(pendingInvite?.serverUrl ?: initialServerUrl)
+    // An invite's server is never prefilled here: joining it goes through the confirm dialog.
+    var serverUrl by rememberSaveable(initialServerUrl) {
+        mutableStateOf(initialServerUrl)
     }
     var showServerSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -698,6 +701,57 @@ private fun MinimalInputField(
                 keyboardActions = keyboardActions,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+/** Asks before joining an invite link that names a different sync server. */
+@Composable
+fun JoinInviteDialog(
+    invite: DeepLinkInvite,
+    onJoin: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val host = remember(invite.serverUrl) {
+        invite.serverUrl
+            ?.let { runCatching { java.net.URI(it).authority }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }
+            ?: invite.serverUrl.orEmpty()
+    }
+    Dialog(onDismissRequest = onCancel) {
+        Surface(
+            color = CardDark,
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, BorderSubtle),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Join room ${invite.roomCode} on $host?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = "This invite uses a different sync server. Only join if you trust it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onCancel) {
+                        Text("Cancel", color = TextMuted)
+                    }
+                    TextButton(onClick = onJoin) {
+                        Text("Join", color = SyncMint, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }

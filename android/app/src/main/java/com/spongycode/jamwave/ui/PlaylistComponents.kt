@@ -66,6 +66,7 @@ import com.spongycode.jamwave.data.OutgoingAddTracks
 import com.spongycode.jamwave.data.PlaylistSearchResult
 import com.spongycode.jamwave.data.SavedPlaylist
 import com.spongycode.jamwave.data.SavedPlaylistStore
+import com.spongycode.jamwave.data.Thumbnails
 import com.spongycode.jamwave.data.TrackDto
 import com.spongycode.jamwave.playback.PlaylistImportState
 
@@ -391,7 +392,8 @@ private fun PlaylistCover(thumbnailUrl: String, size: Int) {
             .background(CardElevated),
         contentAlignment = Alignment.Center,
     ) {
-        if (thumbnailUrl.isBlank()) {
+        // Playlist covers have no single video to fall back to: show the placeholder instead.
+        if (!Thumbnails.isAllowedUrl(thumbnailUrl)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                 contentDescription = null,
@@ -400,7 +402,7 @@ private fun PlaylistCover(thumbnailUrl: String, size: Int) {
             )
         } else {
             AsyncImage(
-                model = thumbnailUrl,
+                model = thumbnailUrl.trim(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

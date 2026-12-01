@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 and lower. jamwave_prefs holds the per-install client id; restoring it would give
+    two devices the same id, so it is left out. Saved playlists (files/) are still backed up.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="jamwave_prefs.xml" />
+</full-backup-content>
