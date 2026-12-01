@@ -24,6 +24,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -166,6 +167,8 @@ fun RoomScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var activeSnackbarJob by remember { mutableStateOf<Job?>(null) }
     var searchExpanded by remember { mutableStateOf(false) }
+    // Saved chip of the search overlay; hoisted so Up Next / the empty room can open on it.
+    var savedTabSelected by rememberSaveable { mutableStateOf(false) }
     var renameDialogOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
     var saveQueueDialogOpen by remember { mutableStateOf(false) }
@@ -297,7 +300,10 @@ fun RoomScreen(
             // Spacious search pill — tapping expands full-screen search overlay
             SearchLauncherPill(
                 query = searchInput,
-                onClick = { searchExpanded = true },
+                onClick = {
+                    savedTabSelected = false
+                    searchExpanded = true
+                },
             )
 
             UpNextQueueList(
@@ -314,6 +320,12 @@ fun RoomScreen(
                 onRemove = { JamWaveCoordinator.removeTrack(it.queueItemId) },
                 onMove = { queueItemId, toIndex -> JamWaveCoordinator.moveTrack(queueItemId, toIndex) },
                 onSaveQueue = { saveQueueDialogOpen = true },
+                hasSavedPlaylists = uiState.savedPlaylists.isNotEmpty(),
+                onOpenSavedPlaylists = {
+                    savedTabSelected = true
+                    searchExpanded = true
+                    JamWaveCoordinator.searchSongs(searchInput, immediate = true, offline = true)
+                },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -347,17 +359,27 @@ fun RoomScreen(
                 query = searchInput,
                 uiState = uiState,
                 queuedVideoIds = queuedRecently,
+                savedTab = savedTabSelected,
+                onSelectFilter = { filter ->
+                    val wasSaved = savedTabSelected
+                    savedTabSelected = false
+                    JamWaveCoordinator.setSearchFilter(filter, force = wasSaved)
+                },
+                onSelectSaved = {
+                    savedTabSelected = true
+                    JamWaveCoordinator.searchSongs(searchInput, immediate = true, offline = true)
+                },
                 onQueryChange = { newText ->
                     searchInput = newText
-                    JamWaveCoordinator.searchSongs(newText, immediate = false)
+                    JamWaveCoordinator.searchSongs(newText, immediate = false, offline = savedTabSelected)
                 },
                 onImmediateSearch = {
                     focusManager.clearFocus()
-                    JamWaveCoordinator.searchSongs(searchInput, immediate = true)
+                    JamWaveCoordinator.searchSongs(searchInput, immediate = true, offline = savedTabSelected)
                 },
                 onClear = {
                     searchInput = ""
-                    JamWaveCoordinator.searchSongs("", immediate = true)
+                    JamWaveCoordinator.searchSongs("", immediate = true, offline = savedTabSelected)
                 },
                 onClose = {
                     focusManager.clearFocus()
@@ -553,6 +575,9 @@ private fun FullScreenSearchOverlay(
     query: String,
     uiState: JamWaveUiState,
     queuedVideoIds: Set<String>,
+    savedTab: Boolean,
+    onSelectFilter: (SearchFilter) -> Unit,
+    onSelectSaved: () -> Unit,
     onQueryChange: (String) -> Unit,
     onImmediateSearch: () -> Unit,
     onClear: () -> Unit,
@@ -564,7 +589,6 @@ private fun FullScreenSearchOverlay(
     onToast: (String) -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
-    var playlistsTab by rememberSaveable { mutableStateOf(false) }
     val isPlaylistLink = remember(query) { PlaylistLinkParser.parse(query) != null }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -625,7 +649,11 @@ private fun FullScreenSearchOverlay(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search any song, artist...",
+                                text = when {
+                                    savedTab -> "Paste a playlist link"
+                                    uiState.searchFilter == SearchFilter.PLAYLISTS -> "Search playlists, or paste a link"
+                                    else -> "Search songs, or paste a playlist link"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextMuted,
                             )
@@ -666,46 +694,28 @@ private fun FullScreenSearchOverlay(
             }
         }
 
+        // Songs · Videos · Playlists · Saved. Scrolls sideways if large font scale overflows 360dp.
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SearchFilter.entries.forEach { filter ->
-                    SearchTabChip(
-                        label = filter.label,
-                        selected = !playlistsTab && uiState.searchFilter == filter,
-                        onClick = {
-                            playlistsTab = false
-                            JamWaveCoordinator.setSearchFilter(filter)
-                        },
-                    )
-                }
+            SearchFilter.entries.forEach { filter ->
                 SearchTabChip(
-                    label = "Playlists",
-                    selected = playlistsTab,
-                    onClick = { playlistsTab = true },
+                    label = filter.label,
+                    selected = !savedTab && uiState.searchFilter == filter,
+                    onClick = { onSelectFilter(filter) },
                 )
             }
-            Text(
-                text = when {
-                    playlistsTab -> "On this phone"
-                    uiState.searchFilter == SearchFilter.SONGS -> "Official audio tracks"
-                    else -> "Music videos & mixes"
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
+            SearchTabChip(
+                label = "Saved",
+                selected = savedTab,
+                onClick = onSelectSaved,
             )
         }
 
-        if (uiState.isSearching) {
+        if (uiState.isSearching && !savedTab) {
             LinearProgressIndicator(
                 color = AccentViolet,
                 trackColor = CardElevated,
@@ -728,7 +738,7 @@ private fun FullScreenSearchOverlay(
                     },
                     onRetry = { JamWaveCoordinator.retryPlaylistImport() },
                 )
-                playlistsTab -> SavedPlaylistsPane(
+                savedTab -> SavedPlaylistsPane(
                     playlists = uiState.savedPlaylists,
                     onAdd = onAddPlaylist,
                     onRename = { id, name -> JamWaveCoordinator.renameSavedPlaylist(id, name) },
@@ -736,6 +746,26 @@ private fun FullScreenSearchOverlay(
                         JamWaveCoordinator.deleteSavedPlaylist(id)
                         onToast("Playlist deleted")
                     },
+                )
+                uiState.searchFilter == SearchFilter.PLAYLISTS &&
+                    uiState.playlistImportFromSearch &&
+                    uiState.playlistImport != PlaylistImportState.Idle -> ImportPlaylistPane(
+                    state = uiState.playlistImport,
+                    onAdd = onAddPlaylist,
+                    onSave = {
+                        (uiState.playlistImport as? PlaylistImportState.Loaded)?.let {
+                            onSaveImported(it.playlist)
+                        }
+                    },
+                    onRetry = { JamWaveCoordinator.retryPlaylistImport() },
+                    onBackToResults = { JamWaveCoordinator.clearPlaylistImport() },
+                )
+                uiState.searchFilter == SearchFilter.PLAYLISTS -> PlaylistSearchResultsPane(
+                    query = query,
+                    results = uiState.playlistResults,
+                    isSearching = uiState.isSearching,
+                    error = uiState.searchError,
+                    onOpen = { result -> JamWaveCoordinator.openPlaylistSearchResult(result) },
                 )
                 else -> SearchResultsList(
                     query = query,
@@ -833,7 +863,7 @@ private fun SearchTabChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) AccentSoft else TextMuted,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
         )
     }
 }
@@ -1354,6 +1384,8 @@ private fun UpNextQueueList(
     onRemove: (TrackDto) -> Unit,
     onMove: (queueItemId: String, toIndex: Int) -> Unit,
     onSaveQueue: () -> Unit,
+    hasSavedPlaylists: Boolean,
+    onOpenSavedPlaylists: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -1392,17 +1424,27 @@ private fun UpNextQueueList(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = when {
-                        queue.size > 1 -> "${queue.size} tracks • swipe left to delete"
-                        queue.size == 1 -> "1 track • swipe left to delete"
-                        else -> "0 tracks"
-                    },
+                    text = upNextCountLabel(queue.size, compact = hasSavedPlaylists),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
+                if (hasSavedPlaylists) {
+                    Text(
+                        text = "My playlists",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentSoft,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenSavedPlaylists)
+                            .semantics { contentDescription = "Open saved playlists" }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 if (queue.isNotEmpty()) {
                     Text(
                         text = "Save",
@@ -1421,11 +1463,26 @@ private fun UpNextQueueList(
 
         if (displayQueue.isEmpty() && suggestions.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "Tap Search above to add your first song",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextMuted,
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "Tap Search above to add your first song",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted,
+                    )
+                    if (hasSavedPlaylists) {
+                        TextButton(onClick = onOpenSavedPlaylists) {
+                            Text(
+                                text = "Load a saved playlist",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AccentSoft,
+                            )
+                        }
+                    }
+                }
             }
             return
         }

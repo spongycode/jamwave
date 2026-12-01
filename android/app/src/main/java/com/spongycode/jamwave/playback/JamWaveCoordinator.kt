@@ -20,6 +20,7 @@ import com.spongycode.jamwave.data.FilePlaylistStorage
 import com.spongycode.jamwave.data.ImportedPlaylist
 import com.spongycode.jamwave.data.PlaylistLink
 import com.spongycode.jamwave.data.PlaylistLinkParser
+import com.spongycode.jamwave.data.PlaylistSearchResult
 import com.spongycode.jamwave.data.SavedPlaylist
 import com.spongycode.jamwave.data.SavedPlaylistStore
 import com.spongycode.jamwave.data.toOutgoingItem
@@ -112,6 +113,8 @@ data class JamWaveUiState(
     val isSearching: Boolean = false,
     val searchError: String? = null,
     val searchResults: List<TrackDto> = emptyList(),
+    /** Results for the Playlists chip; [isSearching] / [searchError] cover this search too. */
+    val playlistResults: List<PlaylistSearchResult> = emptyList(),
     val lyricsQueueItemId: String? = null,
     val lyricsData: LyricsData? = null,
     val isLoadingLyrics: Boolean = false,
@@ -136,6 +139,8 @@ data class JamWaveUiState(
     val dismissedSuggestionVideoIds: Set<String> = emptySet(),
     val updateState: AppUpdateUiState = AppUpdateUiState.Idle,
     val playlistImport: PlaylistImportState = PlaylistImportState.Idle,
+    /** True when [playlistImport] was opened from a playlist search result, not a pasted link. */
+    val playlistImportFromSearch: Boolean = false,
     val savedPlaylists: List<SavedPlaylist> = emptyList(),
 ) {
     val effectiveAutoplay: Boolean
@@ -591,19 +596,30 @@ object JamWaveCoordinator : RoomSocketListener {
         }
     }
 
-    fun setSearchFilter(filter: SearchFilter) {
-        if (_uiState.value.searchFilter == filter) return
+    /**
+     * Switches the search chip. [force] re-runs the search even when [filter] is already active
+     * (coming back from the Saved tab, which does no network).
+     */
+    fun setSearchFilter(filter: SearchFilter, force: Boolean = false) {
+        if (_uiState.value.searchFilter == filter && !force) return
         _uiState.update { it.copy(searchFilter = filter, searchError = null) }
+        if (_uiState.value.playlistImportFromSearch) clearPlaylistImport()
         val query = _uiState.value.searchQuery
         if (query.trim().length >= 2) {
             searchSongs(query, immediate = true, filter = filter)
         }
     }
 
+    /**
+     * Runs the search for the active chip: songs / videos, or YouTube playlists for
+     * [SearchFilter.PLAYLISTS]. A pasted playlist link opens the import preview instead.
+     * [offline] (the Saved tab) only records the query and handles pasted links: no search.
+     */
     fun searchSongs(
         query: String,
         immediate: Boolean = false,
         filter: SearchFilter = _uiState.value.searchFilter,
+        offline: Boolean = false,
     ) {
         val trimmed = query.trim()
         _uiState.update { it.copy(searchQuery = query, searchFilter = filter, searchError = null) }
@@ -612,18 +628,33 @@ object JamWaveCoordinator : RoomSocketListener {
         if (playlistLink != null) {
             searchJob?.cancel()
             lastSearchedQuery = null
-            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
-            loadPlaylist(playlistLink)
+            _uiState.update {
+                it.copy(searchResults = emptyList(), playlistResults = emptyList(), isSearching = false)
+            }
+            loadPlaylist(playlistLink, fromSearch = false)
             return
         }
         if (_uiState.value.playlistImport != PlaylistImportState.Idle) {
             clearPlaylistImport()
         }
 
+        if (offline) {
+            searchJob?.cancel()
+            _uiState.update { it.copy(isSearching = false) }
+            return
+        }
+
         if (trimmed.length < 2) {
             searchJob?.cancel()
             lastSearchedQuery = null
-            _uiState.update { it.copy(searchResults = emptyList(), isSearching = false) }
+            _uiState.update {
+                it.copy(searchResults = emptyList(), playlistResults = emptyList(), isSearching = false)
+            }
+            return
+        }
+
+        if (filter == SearchFilter.PLAYLISTS) {
+            searchPlaylists(trimmed, immediate)
             return
         }
 
@@ -646,7 +677,7 @@ object JamWaveCoordinator : RoomSocketListener {
         searchJob?.cancel()
         searchJob = scope.launch {
             if (!immediate) {
-                delay(450L)
+                delay(SEARCH_DEBOUNCE_MS)
             }
             _uiState.update { it.copy(isSearching = true, searchError = null) }
             try {
@@ -667,7 +698,55 @@ object JamWaveCoordinator : RoomSocketListener {
         }
     }
 
-    private fun loadPlaylist(link: PlaylistLink) {
+    private fun searchPlaylists(trimmed: String, immediate: Boolean) {
+        YouTubeAudioRepository.getCachedPlaylistSearch(trimmed)?.let { cached ->
+            searchJob?.cancel()
+            lastSearchedQuery = trimmed
+            lastSearchedFilter = SearchFilter.PLAYLISTS
+            _uiState.update { it.copy(playlistResults = cached, isSearching = false, searchError = null) }
+            return
+        }
+
+        if (!immediate &&
+            lastSearchedFilter == SearchFilter.PLAYLISTS &&
+            trimmed.equals(lastSearchedQuery, ignoreCase = true) &&
+            _uiState.value.playlistResults.isNotEmpty()
+        ) {
+            return
+        }
+
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (!immediate) {
+                delay(SEARCH_DEBOUNCE_MS)
+            }
+            _uiState.update { it.copy(isSearching = true, searchError = null) }
+            try {
+                val results = YouTubeAudioRepository.searchPlaylists(trimmed)
+                lastSearchedQuery = trimmed
+                lastSearchedFilter = SearchFilter.PLAYLISTS
+                _uiState.update { it.copy(playlistResults = results, isSearching = false) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSearching = false,
+                        searchError = e.message ?: "YouTube playlist search failed",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Opens the import preview for a playlist search result; its results stay in [JamWaveUiState.playlistResults]. */
+    fun openPlaylistSearchResult(result: PlaylistSearchResult) {
+        val link = PlaylistLinkParser.parse(result.url) ?: PlaylistLinkParser.parse(result.playlistId) ?: return
+        loadPlaylist(link, fromSearch = true)
+    }
+
+    private fun loadPlaylist(link: PlaylistLink, fromSearch: Boolean) {
+        _uiState.update { it.copy(playlistImportFromSearch = fromSearch) }
         when (val current = _uiState.value.playlistImport) {
             is PlaylistImportState.Loading -> if (current.link == link) return
             is PlaylistImportState.Loaded -> if (current.link == link) return
@@ -699,12 +778,13 @@ object JamWaveCoordinator : RoomSocketListener {
     fun retryPlaylistImport() {
         val link = (_uiState.value.playlistImport as? PlaylistImportState.Error)?.link ?: return
         _uiState.update { it.copy(playlistImport = PlaylistImportState.Idle) }
-        loadPlaylist(link)
+        loadPlaylist(link, fromSearch = _uiState.value.playlistImportFromSearch)
     }
 
+    /** Closes the import preview (e.g. "Back to results"); search results are kept. */
     fun clearPlaylistImport() {
         playlistJob?.cancel()
-        _uiState.update { it.copy(playlistImport = PlaylistImportState.Idle) }
+        _uiState.update { it.copy(playlistImport = PlaylistImportState.Idle, playlistImportFromSearch = false) }
     }
 
     fun ensureLyricsLoaded(track: TrackDto?) {
@@ -1306,6 +1386,7 @@ object JamWaveCoordinator : RoomSocketListener {
         }
     }
 
+    private const val SEARCH_DEBOUNCE_MS = 450L
     private const val PLAYLIST_ERROR_MESSAGE =
         "Couldn't open this playlist. Private playlists can't be imported; set it to unlisted and try again."
 

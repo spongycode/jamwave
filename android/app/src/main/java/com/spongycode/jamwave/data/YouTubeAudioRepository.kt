@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -25,7 +26,20 @@ import java.util.concurrent.ConcurrentHashMap
 enum class SearchFilter(val label: String) {
     SONGS("Songs"),
     VIDEOS("Videos"),
+
+    /** YouTube playlist search: results are [PlaylistSearchResult]s, not tracks. */
+    PLAYLISTS("Playlists"),
 }
+
+/** One playlist from a YouTube playlist search. [trackCount] is null when YouTube doesn't say. */
+data class PlaylistSearchResult(
+    val playlistId: String,
+    val title: String,
+    val uploader: String,
+    val thumbnailUrl: String,
+    val trackCount: Int?,
+    val url: String,
+)
 
 @Serializable
 private data class WebPlaylistResponse(val playlist: WebPlaylist? = null)
@@ -76,8 +90,10 @@ object YouTubeAudioRepository {
     private val suggestionsCache = LruSearchCache<List<TrackDto>>(maxEntries = 30)
     private val streamRelatedCache = LruSearchCache<List<TrackDto>>(maxEntries = 30)
     private val playlistCache = LruSearchCache<ImportedPlaylist>(maxEntries = 10)
+    private val playlistSearchCache = LruSearchCache<List<PlaylistSearchResult>>(maxEntries = 25)
 
     const val MAX_PLAYLIST_TRACKS = 200
+    const val MAX_PLAYLIST_SEARCH_RESULTS = 20
     private const val MAX_PLAYLIST_PAGES = 20
 
     @Volatile
@@ -122,6 +138,7 @@ object YouTubeAudioRepository {
                 "",
             )
             SearchFilter.VIDEOS -> youtube.searchQHFactory.fromQuery(trimmed)
+            SearchFilter.PLAYLISTS -> throw IllegalArgumentException("Use searchPlaylists for playlist search")
         }
         val searchInfo = SearchInfo.getInfo(youtube, queryHandler)
         val defaultArtist = if (filter == SearchFilter.SONGS) "YouTube Music" else "YouTube"
@@ -134,6 +151,77 @@ object YouTubeAudioRepository {
         searchCache.put(cacheKey, tracks)
         tracks
     }
+
+    fun getCachedPlaylistSearch(query: String): List<PlaylistSearchResult>? =
+        playlistSearchCache.get(query.trim())
+
+    /**
+     * Searches YouTube for playlists. Tries YouTube Music's playlist filter first and falls back to
+     * the regular YouTube playlist filter when that throws (e.g. music.youtube.com unreachable) or
+     * finds nothing.
+     */
+    suspend fun searchPlaylists(query: String): List<PlaylistSearchResult> = withContext(Dispatchers.IO) {
+        init()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext emptyList()
+        playlistSearchCache.get(trimmed)?.let { return@withContext it }
+
+        val music = runCatching {
+            runPlaylistSearch(trimmed, YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS)
+        }.getOrDefault(emptyList())
+        val results = music.ifEmpty {
+            runPlaylistSearch(trimmed, YoutubeSearchQueryHandlerFactory.PLAYLISTS)
+        }
+        playlistSearchCache.put(trimmed, results)
+        results
+    }
+
+    private fun runPlaylistSearch(query: String, contentFilter: String): List<PlaylistSearchResult> {
+        val youtube = ServiceList.YouTube
+        val handler = youtube.searchQHFactory.fromQuery(query, listOf(contentFilter), "")
+        return mapPlaylistSearchItems(SearchInfo.getInfo(youtube, handler).relatedItems)
+    }
+
+    /** Keeps playlist items with a parseable url, de-duplicated by id, capped at [MAX_PLAYLIST_SEARCH_RESULTS]. */
+    internal fun mapPlaylistSearchItems(items: List<InfoItem>): List<PlaylistSearchResult> {
+        val seen = HashSet<String>()
+        return items.asSequence()
+            .filterIsInstance<PlaylistInfoItem>()
+            .mapNotNull { item ->
+                toPlaylistSearchResult(
+                    url = item.url,
+                    name = item.name,
+                    uploaderName = item.uploaderName,
+                    thumbnailUrl = item.thumbnails.lastOrNull()?.url,
+                    streamCount = item.streamCount,
+                )
+            }
+            .filter { seen.add(it.playlistId) }
+            .take(MAX_PLAYLIST_SEARCH_RESULTS)
+            .toList()
+    }
+
+    internal fun toPlaylistSearchResult(
+        url: String?,
+        name: String?,
+        uploaderName: String?,
+        thumbnailUrl: String?,
+        streamCount: Long,
+    ): PlaylistSearchResult? {
+        val link = PlaylistLinkParser.parse(url) ?: return null
+        return PlaylistSearchResult(
+            playlistId = link.playlistId,
+            title = name?.takeIf { it.isNotBlank() } ?: "YouTube playlist",
+            uploader = cleanArtistName(uploaderName).orEmpty(),
+            thumbnailUrl = thumbnailUrl.orEmpty(),
+            trackCount = normalizeStreamCount(streamCount),
+            url = url.orEmpty().trim(),
+        )
+    }
+
+    /** NewPipe uses negative stream counts for unknown / infinite / "more than 100". */
+    internal fun normalizeStreamCount(streamCount: Long): Int? =
+        if (streamCount < 0) null else streamCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
     suspend fun fetchSuggestions(
         seedVideoId: String,

@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.spongycode.jamwave.data.OutgoingAddTracks
+import com.spongycode.jamwave.data.PlaylistSearchResult
 import com.spongycode.jamwave.data.SavedPlaylist
 import com.spongycode.jamwave.data.SavedPlaylistStore
 import com.spongycode.jamwave.data.TrackDto
@@ -75,9 +76,69 @@ private const val PREVIEW_TRACK_COUNT = 5
 
 internal fun trackCountLabel(count: Int): String = if (count == 1) "1 track" else "$count tracks"
 
-/** Import preview for a pasted YouTube playlist link: loading, error, or the preview card. */
+/** Second line of a playlist search row: "<uploader> • <N> tracks", parts omitted when unknown. */
+internal fun playlistResultSubtitle(uploader: String, trackCount: Int?): String {
+    val parts = listOfNotNull(uploader.trim().takeIf { it.isNotEmpty() }, trackCount?.let { trackCountLabel(it) })
+    return parts.joinToString(" • ").ifEmpty { "YouTube playlist" }
+}
+
+/** Up Next header count; [compact] drops the swipe hint so the header buttons fit at 360dp. */
+internal fun upNextCountLabel(count: Int, compact: Boolean): String = when {
+    count == 0 || compact -> trackCountLabel(count)
+    else -> "${trackCountLabel(count)} • swipe left to delete"
+}
+
+/**
+ * Import preview for a pasted YouTube playlist link or a playlist search result: loading, error,
+ * or the preview card. [onBackToResults] (search results only) adds a "Back to results" button.
+ */
 @Composable
 internal fun ImportPlaylistPane(
+    state: PlaylistImportState,
+    onAdd: (tracks: List<TrackDto>, mode: PlaylistAddMode, label: String) -> Unit,
+    onSave: () -> Unit,
+    onRetry: () -> Unit,
+    onBackToResults: (() -> Unit)? = null,
+) {
+    if (onBackToResults == null) {
+        ImportPlaylistContent(state = state, onAdd = onAdd, onSave = onSave, onRetry = onRetry)
+        return
+    }
+    BackHandler(onBack = onBackToResults)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BackTextButton(label = "Back to results", onClick = onBackToResults)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            ImportPlaylistContent(state = state, onAdd = onAdd, onSave = onSave, onRetry = onRetry)
+        }
+    }
+}
+
+@Composable
+private fun BackTextButton(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+            contentDescription = null,
+            tint = AccentSoft,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = AccentSoft,
+        )
+    }
+}
+
+@Composable
+private fun ImportPlaylistContent(
     state: PlaylistImportState,
     onAdd: (tracks: List<TrackDto>, mode: PlaylistAddMode, label: String) -> Unit,
     onSave: () -> Unit,
@@ -348,7 +409,7 @@ private fun PlaylistCover(thumbnailUrl: String, size: Int) {
     }
 }
 
-/** "Playlists" tab of the search overlay: saved list, or one saved playlist's preview. */
+/** "Saved" tab of the search overlay: saved list, or one saved playlist's preview. */
 @Composable
 internal fun SavedPlaylistsPane(
     playlists: List<SavedPlaylist>,
@@ -364,26 +425,7 @@ internal fun SavedPlaylistsPane(
     if (selected != null) {
         BackHandler { selectedId = null }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { selectedId = null }
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = null,
-                    tint = AccentSoft,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = "My playlists",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AccentSoft,
-                )
-            }
+            BackTextButton(label = "My playlists", onClick = { selectedId = null })
             PlaylistPreviewCard(
                 title = selected.name,
                 subtitle = "Saved on this phone",
@@ -489,6 +531,88 @@ internal fun SavedPlaylistsPane(
                 if (selectedId == target.id) selectedId = null
                 deleting = null
             },
+        )
+    }
+}
+
+/** "Playlists" tab of the search overlay: YouTube playlist search results. */
+@Composable
+internal fun PlaylistSearchResultsPane(
+    query: String,
+    results: List<PlaylistSearchResult>,
+    isSearching: Boolean,
+    error: String?,
+    onOpen: (PlaylistSearchResult) -> Unit,
+) {
+    when {
+        query.trim().length < 2 -> CenteredHint("Search YouTube for playlists, or paste a playlist link")
+        error != null -> Text(
+            text = error,
+            color = DangerRose,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        results.isEmpty() && isSearching -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = AccentViolet, strokeWidth = 2.5.dp)
+        }
+        results.isEmpty() -> CenteredHint("No playlists found")
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(results, key = { it.playlistId }) { result ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onOpen(result) }
+                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PlaylistCover(thumbnailUrl = result.thumbnailUrl, size = 48)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = result.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = playlistResultSubtitle(result.uploader, result.trackCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = TextMuted,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CenteredHint(text: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMuted,
+            textAlign = TextAlign.Center,
         )
     }
 }
