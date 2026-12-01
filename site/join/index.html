@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Join JamWave Room</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
+  <style>
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+           background:radial-gradient(circle at top,#171A33 0%,#0D0F1A 60%); color:#F8FAFC;
+           font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif; padding:24px; box-sizing:border-box; }
+    .card { max-width:380px; width:100%; background:#16192B; border:1px solid #2A2F4A; border-radius:24px;
+            padding:28px 24px; text-align:center; box-sizing:border-box; }
+    .logo { width:54px; height:54px; margin:0 auto 14px; border-radius:15px; border:1px solid #2A2F4A;
+            overflow:hidden; display:block; }
+    .tag { font-size:13px; color:#34D399; font-weight:600; }
+    .code { font-size:28px; font-weight:700; letter-spacing:4px; margin:12px 0 8px; color:#A78BFA; }
+    .sub { font-size:14px; color:#94A3B8; margin:0 0 22px; line-height:1.45; }
+    .btn { display:block; width:100%; padding:14px 18px; border-radius:14px; background:#8B5CF6;
+           color:#FFFFFF; text-decoration:none; font-weight:600; font-size:15px; box-sizing:border-box; }
+    .btn-secondary { display:block; width:100%; padding:12px 16px; border-radius:14px; background:#1E2238;
+                     border:1px solid #2A2F4A; color:#E2E8F0; text-decoration:none; font-weight:600;
+                     font-size:14px; box-sizing:border-box; margin-top:10px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="/favicon.svg" alt="JamWave" width="54" height="54" />
+    <div class="tag">JamWave Invite</div>
+    <div class="code" id="room-code">ROOM</div>
+    <p class="sub">Opening JamWave to join this room...</p>
+    <a class="btn" id="open-btn" href="/">Open in JamWave</a>
+    <a class="btn-secondary" id="dl-btn" href="/downloads/jamwave-latest.apk" download="jamwave-latest.apk">Don't have JamWave? Download APK</a>
+  </div>
+  <script>
+    (function() {
+      var parts = location.pathname.split("/").filter(Boolean);
+      var params = new URLSearchParams(location.search);
+      var raw = (parts[1] || params.get("code") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+      if (raw.length < 3) {
+        document.getElementById("room-code").textContent = "INVALID";
+        document.querySelector(".sub").textContent = "This invite link does not contain a valid room code.";
+        document.getElementById("open-btn").style.display = "none";
+        return;
+      }
+      document.title = "Join JamWave Room " + raw;
+      document.getElementById("room-code").textContent = raw;
+      var server = params.get("server");
+      var deepLink = "jamwave://join/" + raw + (server ? "?server=" + encodeURIComponent(server) : "");
+      document.getElementById("open-btn").href = deepLink;
+      fetch("/version.json", { cache: "no-store" })
+        .then(function(r) { return r.ok ? r.json() : null; })
+        .then(function(d) {
+          if (!d) return;
+          var btn = document.getElementById("dl-btn");
+          if (d.apkUrl) btn.href = d.apkUrl;
+          if (d.latestVersionName) {
+            btn.textContent = "Don't have JamWave? Download v" + d.latestVersionName;
+            btn.setAttribute("download", "jamwave-v" + d.latestVersionName + ".apk");
+          }
+        }).catch(function() {});
+      setTimeout(function() { window.location.href = deepLink; }, 120);
+    })();
+  </script>
+</body>
+</html>

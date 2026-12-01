@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.spongycode.jamwave",
+      "sha256_cert_fingerprints": [
+        "35:28:73:DC:C7:A6:06:B0:3B:26:D3:15:91:9E:2C:D1:42:DB:22:1E:8B:FB:5E:7C:2C:1A:0A:E4:F1:5D:8B:77",
+        "50:74:9B:C1:15:79:E0:9C:1D:CB:FE:7F:93:EB:24:AB:FA:FD:C4:95:D8:9B:C9:08:D6:C9:9C:11:02:C0:8D:FA"
+      ]
+    }
+  }
+]

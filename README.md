@@ -2,6 +2,10 @@
 
 Listen to music with friends in sync, wherever they are. Create a room, share the code, and everyone hears the same moment of the same song, on Android or in the browser.
 
+![Two devices playing the same song in sync](docs/demo.gif)
+
+**Try it:** [jamwave.pages.dev/app](https://jamwave.pages.dev/app/) in your browser, or get the Android app at [jamwave.pages.dev](https://jamwave.pages.dev).
+
 - **Android app**: background playback, lock-screen controls, fine-grained sync by nudging playback speed.
 - **Web player** ([jamwave.pages.dev/app](https://jamwave.pages.dev/app/)): no install; joins the same rooms through the YouTube embedded player.
 - Shared queue with drag-to-reorder and swipe-to-delete (with undo), autoplay suggestions, synced lyrics, invite links.
@@ -18,6 +22,8 @@ A small server keeps the authoritative room timeline: "track X started at positi
 - **Android**: drift is corrected by playing at 0.985x or 1.015x until caught up, with a hard seek above 1.5 s.
 - **Web**: the YouTube embed can only change speed in 0.25 steps, so every correction is a seek. It learns each device's seek cost (on one slow phone, about 1.5 s) and seeks ahead by that much, only judges drift once playback is back to 1.00x, and backs off when corrections don't hold.
 
+**Room bots** (`server/bots.py`): four listeners (olivia, आरव, ليلى, дима) that keep a private test room busy with Hollywood, Bollywood, Arabic and Russian songs, seeking, skipping and reordering every 35–75 s. Handy for testing sync and conflict handling without a crowd of friends.
+
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Repository layout
@@ -27,6 +33,8 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `android/` | Kotlin, Jetpack Compose, Media3 ExoPlayer, NewPipeExtractor |
 | `server/` | Python FastAPI WebSocket server: room state, clock sync, readiness barrier |
 | `webapp/` | Preact + TypeScript web player, plus the search API (youtubei.js on Cloudflare Pages Functions) |
+| `site/` | Landing page and `/join/:code` invite pages on Cloudflare Pages |
+| `promo/` | Source of the promo video (animated in HTML, rendered frame by frame) |
 | `docs/` | Architecture notes |
 
 ## Running it locally
@@ -64,6 +72,12 @@ Release builds read signing details from `android/keystore.properties` (not in t
 
 JamWave is an unofficial, non-commercial project and is not affiliated with YouTube or Google. The Android app fetches audio with NewPipeExtractor, as NewPipe does; the web player uses YouTube's official embedded player. Lyrics come from [LRCLIB](https://lrclib.net). Respect the terms of the services you use and the rights of artists.
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md).
+
 ## License
 
 [GPL-3.0](LICENSE). The Android app depends on NewPipeExtractor (GPL-3.0).
+
+Promo music: Janji – Heroes Tonight (feat. Johnning) [NCS Release].

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>JamWave — Listen in sync, anywhere</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" href="/favicon.svg" />
+  <meta name="description" content="Real-time synchronized music listening app for Android. Create a room, invite friends, and listen together in lockstep." />
+  <meta property="og:title" content="JamWave — Listen in sync, anywhere" />
+  <meta property="og:description" content="Download JamWave for Android to listen to music together in real-time sync." />
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #171A33 0%, #0D0F1A 60%);
+      color: #F8FAFC;
+      font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif;
+      padding: 24px;
+      box-sizing: border-box;
+    }
+    .card {
+      max-width: 390px;
+      width: 100%;
+      background: #16192B;
+      border: 1px solid #2A2F4A;
+      border-radius: 24px;
+      padding: 30px 24px;
+      text-align: center;
+      box-sizing: border-box;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+    }
+    .logo {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      border-radius: 16px;
+      border: 1px solid #2A2F4A;
+      overflow: hidden;
+      display: block;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .tag {
+      font-size: 13px;
+      color: #34D399;
+      font-weight: 600;
+      margin-top: 4px;
+    }
+    .meta {
+      display: inline-block;
+      font-size: 12px;
+      color: #C4B5FD;
+      background: rgba(139, 92, 246, 0.16);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      border-radius: 99px;
+      padding: 4px 12px;
+      margin-top: 16px;
+    }
+    .sub {
+      font-size: 14px;
+      color: #94A3B8;
+      margin: 14px 0 22px;
+      line-height: 1.5;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 15px 18px;
+      border-radius: 14px;
+      background: #8B5CF6;
+      color: #FFFFFF;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+    .btn-secondary {
+      display: block;
+      width: 100%;
+      margin-top: 10px;
+      padding: 13px 18px;
+      border-radius: 14px;
+      background: #1E2238;
+      border: 1px solid #2A2F4A;
+      color: #E2E8F0;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      box-sizing: border-box;
+    }
+    .hint {
+      font-size: 12px;
+      color: #64748B;
+      margin: 16px 0 0;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="logo" src="/favicon.svg" alt="JamWave" width="56" height="56" />
+    <h1>JamWave</h1>
+    <div class="tag">Listen in sync, anywhere</div>
+    <div class="meta" id="version-badge">v0.2.0</div>
+    <p class="sub">Real-time synced playback, live lyrics, and shared queues with friends.</p>
+    <a class="btn" id="download-btn" href="/downloads/jamwave-latest.apk" download="jamwave-latest.apk">
+      Download Android APK
+    </a>
+    <a class="btn-secondary" href="/app/">Listen in your browser</a>
+    <p class="hint">
+      Open the downloaded APK on Android and allow your browser to install apps once if prompted. Future updates happen inside JamWave.
+    </p>
+  </div>
+  <script>
+    fetch("/version.json", { cache: "no-store" })
+      .then(function(res) { return res.ok ? res.json() : null; })
+      .then(function(data) {
+        if (!data) return;
+        var v = data.latestVersionName || "0.2.0";
+        var mb = data.sizeBytes ? " • " + (data.sizeBytes / (1024 * 1024)).toFixed(1) + " MB" : "";
+        document.getElementById("version-badge").textContent = "v" + v + mb;
+        var btn = document.getElementById("download-btn");
+        if (data.apkUrl) btn.href = data.apkUrl;
+        btn.setAttribute("download", "jamwave-v" + v + ".apk");
+      })
+      .catch(function() {});
+  </script>
+</body>
+</html>
