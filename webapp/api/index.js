@@ -1,5 +1,5 @@
 // Cloudflare Pages Function source for /api/* (search + Mix suggestions via youtubei.js).
-// Bundled by `npm run build:api` into ../functions/api/[[path]].js so Pages needs no build step.
+// Bundled by `npm run build:api` into ../web/functions/api/[[path]].js so Pages needs no build step.
 //   GET /api/search?q=...&filter=songs|videos  -> { tracks: TrackDto[] }
 //   GET /api/search?q=...&filter=playlists     -> { playlists: { id, title, author, thumbnailUrl, trackCount }[] }
 //   GET /api/suggestions/:videoId               -> { tracks: TrackDto[] }

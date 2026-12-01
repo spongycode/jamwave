@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ClockSync } from './clock';
-import { SeekDriftController, targetPositionMs, SETTLE_GRACE_MS, SETTLE_DELAY_MS, MAX_SETTLE_WAIT_MS, MAX_SEEK_LEAD_MS, MAX_COOLDOWN_MS, QUIET_RESET_MS } from './syncMath';
+import { SeekDriftController, targetPositionMs, HUGE_DRIFT_MS, SEEK_COOLDOWN_MS, SETTLE_GRACE_MS, SETTLE_DELAY_MS, MAX_SETTLE_WAIT_MS, MAX_SEEK_LEAD_MS, MAX_COOLDOWN_MS, QUIET_RESET_MS } from './syncMath';
 import { buildSearchQuery, cleanArtistHint, cleanYouTubeTitle, detectDominantScript, findActiveLineIndex, parseLrc, selectBestCandidate } from './lyrics';
-import { buildShareInviteUrl, generateRoomCode, parseAppInvite, sanitizeRoomCode, wsUrl } from './links';
+import { buildShareInviteUrl, generateRoomCode, parseAppInvite, safeThumbnailUrl, sanitizeRoomCode, wsUrl } from './links';
 
 describe('ClockSync', () => {
   it('averages the lowest-RTT samples and ignores spikes', () => {
@@ -16,6 +16,17 @@ describe('ClockSync', () => {
     c.record(300, 1700, 1700, 700);
     expect(c.offsetMs).toBe(1000);
     expect(c.bestRttMs).toBe(20);
+  });
+  it('ages out old samples so the offset follows drift and sleep', () => {
+    const c = new ClockSync(() => 0);
+    // Clean 20 ms samples at offset 1000...
+    for (let i = 0; i < 3; i++) c.record(i * 100, i * 100 + 1010, i * 100 + 1010, i * 100 + 20);
+    expect(c.offsetMs).toBe(1000);
+    // ...then, 4 minutes later, the clocks have moved 300 ms apart; samples are noisier (60 ms).
+    const t = 240_000;
+    for (let i = 0; i < 3; i++) c.record(t + i * 100, t + i * 100 + 1330, t + i * 100 + 1330, t + i * 100 + 60);
+    expect(c.offsetMs).toBe(1300);
+    expect(c.bestRttMs).toBe(60);
   });
 });
 
@@ -109,6 +120,14 @@ describe('SeekDriftController', () => {
     for (let i = 1; i < 6; i++) action = d.evaluate(136, 0, SETTLE_DELAY_MS + 1 + i * 250);
     expect(action).toEqual({ kind: 'none' });
   });
+  it('fixes a huge drift right away, even inside the backoff cooldown', () => {
+    const d = new SeekDriftController();
+    d.noteSeek(0);
+    const t = SETTLE_GRACE_MS + 1; // past the grace period, well inside the cooldown and unsettled
+    expect(t).toBeLessThan(SEEK_COOLDOWN_MS);
+    expect(d.evaluate(-2000, 0, t)).toEqual({ kind: 'none' });
+    expect(d.evaluate(0, HUGE_DRIFT_MS + 1000, t + 250)).toEqual({ kind: 'seek', toMs: HUGE_DRIFT_MS + 1000, hard: true });
+  });
   it('hard-seeks big drift without learning from it', () => {
     const d = new SeekDriftController();
     const action = d.evaluate(0, 6000, 10_000);
@@ -185,6 +204,27 @@ describe('links', () => {
     expect(wsUrl('https://h.io/', 'ABC', 'c1', 'Me', true)).toBe('wss://h.io/ws/ABC?clientId=c1&name=Me&create=true');
     expect(buildShareInviteUrl('https://140-238-245-51.sslip.io', 'abc123')).toBe('https://jamwave.pages.dev/join/ABC123');
     expect(buildShareInviteUrl('http://127.0.0.1:8000', 'ABC')).toBe('https://jamwave.pages.dev/join/ABC?server=http%3A%2F%2F127.0.0.1%3A8000');
-    expect(parseAppInvite('?join=abc&server=http%3A%2F%2F127.0.0.1%3A8000')).toEqual({ roomCode: 'ABC', serverUrl: 'http://127.0.0.1:8000' });
+  });
+  it('only accepts https servers from invites', () => {
+    expect(parseAppInvite('?join=abc&server=https%3A%2F%2Fsync.example.com%2F')).toEqual({ roomCode: 'ABC', serverUrl: 'https://sync.example.com' });
+    expect(parseAppInvite('?join=abc&server=wss%3A%2F%2Fsync.example.com')).toEqual({ roomCode: 'ABC', serverUrl: 'https://sync.example.com' });
+    expect(parseAppInvite('?join=abc&server=http%3A%2F%2F127.0.0.1%3A8000')).toEqual({ roomCode: 'ABC', serverUrl: null });
+    expect(parseAppInvite('?join=abc&server=evil.example.com')).toEqual({ roomCode: 'ABC', serverUrl: null });
+    expect(parseAppInvite('?join=abc')).toEqual({ roomCode: 'ABC', serverUrl: null });
+    expect(parseAppInvite('?join=a')).toBeNull();
+  });
+  it('only loads artwork from YouTube image hosts', () => {
+    expect(safeThumbnailUrl('https://i.ytimg.com/vi/abc/hq.jpg', 'fsiPzT50ZiM')).toBe('https://i.ytimg.com/vi/abc/hq.jpg');
+    expect(safeThumbnailUrl('https://yt3.ggpht.com/a=s120', 'fsiPzT50ZiM')).toBe('https://yt3.ggpht.com/a=s120');
+    expect(safeThumbnailUrl('https://lh3.googleusercontent.com/x=w544', undefined)).toBe('https://lh3.googleusercontent.com/x=w544');
+    const fallback = 'https://i.ytimg.com/vi/fsiPzT50ZiM/mqdefault.jpg';
+    expect(safeThumbnailUrl('http://i.ytimg.com/vi/abc/hq.jpg', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('https://tracker.example.com/p.gif', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('https://i.ytimg.com.evil.io/x.jpg', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('https://evilggpht.com/x.jpg', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('javascript:alert(1)', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('', 'fsiPzT50ZiM')).toBe(fallback);
+    expect(safeThumbnailUrl('https://tracker.example.com/p.gif')).toBe('');
+    expect(safeThumbnailUrl('', '../../x')).toBe('');
   });
 });

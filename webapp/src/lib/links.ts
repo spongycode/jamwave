@@ -39,11 +39,45 @@ export function buildShareInviteUrl(serverUrl: string, roomCode: string, webBase
   return sync.toLowerCase() !== normalizeHttpBaseUrl(DEFAULT_SERVER_URL).toLowerCase() ? `${base}?server=${encodeURIComponent(sync)}` : base;
 }
 
-/** Reads ?join=CODE&server=... from the /app/ URL (set by the /join/:code landing page). */
+/**
+ * Reads ?join=CODE&server=... from the /app/ URL (set by the /join/:code landing page).
+ * An invite's server must be https (or wss); anything else is ignored and the current server kept.
+ */
 export function parseAppInvite(search: string): { roomCode: string; serverUrl: string | null } | null {
   const q = new URLSearchParams(search);
   const code = sanitizeRoomCode(q.get('join'));
   if (!code) return null;
-  const server = q.get('server');
-  return { roomCode: code, serverUrl: server ? normalizeHttpBaseUrl(server) : null };
+  const server = q.get('server')?.trim();
+  const http = server ? normalizeHttpBaseUrl(server) : null;
+  let valid: string | null = null;
+  if (http && /^https:\/\//i.test(http)) {
+    try { valid = new URL(http).host ? http : null; } catch { valid = null; }
+  }
+  return { roomCode: code, serverUrl: valid };
+}
+
+/** Host shown to people for a server URL ("on <host>"). */
+export function serverHost(serverUrl: string): string {
+  try { return new URL(normalizeHttpBaseUrl(serverUrl)).host; } catch { return serverUrl.replace(/^\w+:\/\//, ''); }
+}
+
+export function sameServer(a: string, b: string): boolean {
+  return normalizeHttpBaseUrl(a).toLowerCase() === normalizeHttpBaseUrl(b).toLowerCase();
+}
+
+const THUMB_HOST_RE = /^(i\.ytimg\.com|[a-z0-9-]+(\.[a-z0-9-]+)*\.(ggpht|googleusercontent)\.com)$/i;
+
+/**
+ * Artwork URL safe to load: https from YouTube's image hosts only (room state is shared by
+ * everyone, so it can't point browsers at arbitrary hosts). Otherwise the video's own thumbnail,
+ * or '' without a video id.
+ */
+export function safeThumbnailUrl(src: string | null | undefined, videoId?: string): string {
+  if (src) {
+    try {
+      const u = new URL(src);
+      if (u.protocol === 'https:' && !u.port && !u.username && !u.password && THUMB_HOST_RE.test(u.hostname)) return u.href;
+    } catch { /* not a URL */ }
+  }
+  return videoId && /^[A-Za-z0-9_-]{6,20}$/.test(videoId) ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : '';
 }

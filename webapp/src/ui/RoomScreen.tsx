@@ -64,7 +64,7 @@ function Listeners() {
 
 function ShareDialog({ onClose }: { onClose: () => void }) {
   const code = s.roomCode.value;
-  const url = buildShareInviteUrl(s.serverUrl.value, code);
+  const url = buildShareInviteUrl(s.roomServer.value || s.serverUrl.value, code);
   const share = async () => {
     onClose();
     const data = { title: `Join JamWave room ${code}`, text: `Join my JamWave room (${code}):`, url };

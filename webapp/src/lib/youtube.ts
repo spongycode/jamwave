@@ -94,11 +94,15 @@ export class YouTubeEngine {
   private rateFrom: { wall: number; ct: number } | null = null;
   /** When the last seek/play call was made, until the player reports PLAYING (seek cost). */
   private seekPendingAt: number | null = null;
+  /** Bumped by every mount() and destroy(), so a mount that outlived its component bails out. */
+  private mountGen = 0;
 
   constructor(private readonly serverNow: () => number, private readonly events: EngineEvents) {}
 
   async mount(el: HTMLElement): Promise<void> {
+    const gen = ++this.mountGen;
     await loadApi();
+    if (gen !== this.mountGen || !el.isConnected) return;
     const YT = window.YT!;
     const host = document.createElement('div');
     el.replaceChildren(host);
@@ -130,6 +134,7 @@ export class YouTubeEngine {
 
   /** Tears down the iframe but keeps the room, so a remounted player resumes in sync. */
   destroy(): void {
+    this.mountGen++;
     clearInterval(this.tickTimer);
     clearTimeout(this.startTimer);
     clearTimeout(this.gestureTimer);

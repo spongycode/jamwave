@@ -56,8 +56,18 @@ export function PlaylistCard({
   );
 }
 
-const addedToast = (n: number, mode: s.AddMode) =>
-  mode === 'next' ? `Playing ${n} tracks next` : mode === 'shuffle' ? `Shuffled ${n} tracks into the queue` : `Added ${n} tracks`;
+const addedToast = (n: number, of: number, mode: s.AddMode) => {
+  const count = n < of ? `first ${n}` : `${n}`;
+  return mode === 'next' ? `Playing ${count} tracks next` : mode === 'shuffle' ? `Shuffled ${count} tracks into the queue` : `Added ${count} tracks`;
+};
+
+/** Adds to the room; toasts the result and closes only when the send went through. */
+function addToRoom(tracks: TrackInput[], label: string, mode: s.AddMode, onDone: () => void): void {
+  const sent = s.addPlaylistToRoom(tracks, label, mode);
+  if (!sent) { s.showToast('Not connected, try again'); return; }
+  s.showToast(addedToast(sent, tracks.length, mode));
+  onDone();
+}
 
 /** A pasted YouTube link: loading, error, or its preview with Save. */
 export function PastedPlaylist({ onDone }: { onDone: () => void }) {
@@ -82,7 +92,7 @@ export function PastedPlaylist({ onDone }: { onDone: () => void }) {
   const d = p.data;
   const saved = s.isPlaylistSaved(p.link);
   const back = p.fromResults && <button class="text-btn press muted pl-back" onClick={() => s.closePlaylistPreview()}><Icon name="arrowBack" />Back to results</button>;
-  const note = d.truncated ? `first ${MAX_IMPORT_TRACKS}` : d.total > d.tracks.length ? `${d.total - d.tracks.length} unavailable` : undefined;
+  const note = d.truncated || d.tracks.length > MAX_IMPORT_TRACKS ? `first ${MAX_IMPORT_TRACKS}` : d.total > d.tracks.length ? `${d.total - d.tracks.length} unavailable` : undefined;
   return (
     <>
     {back}
@@ -92,7 +102,7 @@ export function PastedPlaylist({ onDone }: { onDone: () => void }) {
       thumbnailUrl={d.thumbnailUrl}
       tracks={d.tracks}
       note={note}
-      onAdd={(mode) => { s.addPlaylistToRoom(d.tracks, d.title, mode); s.showToast(addedToast(Math.min(d.tracks.length, MAX_IMPORT_TRACKS), mode)); onDone(); }}
+      onAdd={(mode) => addToRoom(d.tracks, d.title, mode, onDone)}
     >
       <button class="text-btn press pl-save" onClick={() => s.savePlaylist(d.title, d.tracks, p.link)}>
         <Icon name={saved ? 'check' : 'playlistAdd'} />{saved ? 'Saved (tap to update)' : 'Save to Saved playlists'}
@@ -129,7 +139,8 @@ export function SavedPlaylists({ filter, onDone }: { filter: string; onDone: () 
             subtitle="Saved on this device"
             thumbnailUrl={open.tracks[0]?.thumbnailUrl ?? ''}
             tracks={open.tracks}
-            onAdd={(mode) => { s.addPlaylistToRoom(open.tracks, open.name, mode); s.showToast(addedToast(Math.min(open.tracks.length, MAX_IMPORT_TRACKS), mode)); onDone(); }}
+            note={open.tracks.length > MAX_IMPORT_TRACKS ? `first ${MAX_IMPORT_TRACKS}` : undefined}
+            onAdd={(mode) => addToRoom(open.tracks, open.name, mode, onDone)}
           >
             <div class="pl-manage">
               <button class="text-btn press" onClick={() => setRenaming(open)}><Icon name="edit" />Rename</button>

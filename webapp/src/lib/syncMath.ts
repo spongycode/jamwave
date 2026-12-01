@@ -125,7 +125,8 @@ export class SeekDriftController {
     const abs = Math.abs(drift);
     const coolOk = nowMs - this.lastSeekAt > this.cooldownMs();
 
-    if (abs > HUGE_DRIFT_MS && coolOk) return this.driftSeek(targetMs, nowMs, true);
+    // Wrong place entirely (not seek lag): fix it now, without waiting out the backoff cooldown.
+    if (abs > HUGE_DRIFT_MS) return this.driftSeek(targetMs, nowMs, true);
     if (!this.settled(nowMs)) return { kind: 'none' };
     if (abs > HARD_SEEK_THRESHOLD_MS && coolOk) return this.driftSeek(targetMs, nowMs, true);
 

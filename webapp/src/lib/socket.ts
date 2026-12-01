@@ -27,6 +27,8 @@ export class RoomSocket {
   private burstTimer: ReturnType<typeof setInterval> | undefined;
   private keepaliveTimer: ReturnType<typeof setInterval> | undefined;
   private rejectedMessage: string | null = null;
+  /** Set on every (re)connect: the first PONG on the new socket starts a fresh clock estimate. */
+  private freshClock = false;
 
   constructor(private readonly listener: SocketListener) {
     // Timers are throttled in background tabs; re-measure the clock when the tab comes back.
@@ -84,6 +86,8 @@ export class RoomSocket {
     ws.onopen = () => {
       if (this.ws !== ws) return;
       this.reconnectAttempt = 0;
+      // The old estimate stays in use until the new socket's first sample replaces it.
+      this.freshClock = true;
       this.listener.onConnection('CONNECTED', null);
       this.startBurst();
       clearInterval(this.keepaliveTimer);
@@ -96,6 +100,7 @@ export class RoomSocket {
       try { msg = JSON.parse(ev.data); } catch { return; }
       switch (msg.type) {
         case 'PONG':
+          if (this.freshClock) { this.freshClock = false; this.clock.reset(); }
           this.clock.record(msg.t1, msg.t2, msg.t3, t4);
           this.send({ type: 'CLOCK_REPORT', rttMs: Math.max(1, Math.round(this.clock.bestRttMs)) });
           this.listener.onClock();

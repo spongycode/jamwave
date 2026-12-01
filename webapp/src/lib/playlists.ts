@@ -31,10 +31,34 @@ export const MAX_SAVED_TRACKS = 500;
 export const MAX_NAME_LENGTH = 60;
 /** Tracks sent in one CMD_ADD_TRACKS (the server enforces the same cap). */
 export const MAX_IMPORT_TRACKS = 200;
+/** Budget for one CMD_ADD_TRACKS as UTF-8 JSON; the server drops messages over 64 KB. */
+export const MAX_ADD_MESSAGE_BYTES = 60_000;
+
+const utf8Length = (text: string) => new TextEncoder().encode(text).length;
+
+/** The longest prefix of `tracks` whose message (from `build`) fits in maxBytes. */
+export function fitTracksToMessage<T>(tracks: T[], build: (tracks: T[]) => unknown, maxBytes = MAX_ADD_MESSAGE_BYTES): T[] {
+  let bytes = utf8Length(JSON.stringify(build([])));
+  let n = 0;
+  for (const t of tracks) {
+    bytes += utf8Length(JSON.stringify(t)) + (n ? 1 : 0);
+    if (bytes > maxBytes) break;
+    n++;
+  }
+  return n === tracks.length ? tracks : tracks.slice(0, n);
+}
 
 const LIST_ID_RE = /^[A-Za-z0-9_-]{2,64}$/;
-// Bare ids people paste: playlists, albums, mixes, channel uploads, favourites.
-const BARE_ID_RE = /^(PL|OLAK5uy_|RD|UU|FL)[A-Za-z0-9_-]{8,62}$/;
+// Bare ids people paste: playlists, albums, mixes, channel uploads, favourites. The part after
+// the prefix must look like an id (long, with a digit, - or _, or mixed case), so searches such
+// as "PLAYBOICARTI" or "FLASHLIGHTS" stay searches. Short ids still work inside a link.
+const BARE_ID_RE = /^(PL|OLAK5uy_|RD|UU|FL)([A-Za-z0-9_-]{16,62})$/;
+function isBarePlaylistId(text: string): boolean {
+  const m = BARE_ID_RE.exec(text);
+  if (!m) return false;
+  const body = m[2];
+  return /[0-9_-]/.test(body) || (/[a-z]/.test(body) && /[A-Z]/.test(body));
+}
 const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const YT_HOST_RE = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
 
@@ -42,7 +66,7 @@ const YT_HOST_RE = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
 export function parsePlaylistLink(input: string): PlaylistLink | null {
   const text = input.trim();
   if (!text) return null;
-  if (BARE_ID_RE.test(text)) return { listId: text };
+  if (isBarePlaylistId(text)) return { listId: text };
   let url: URL;
   try {
     url = new URL(/^[a-z]+:\/\//i.test(text) ? text : `https://${text}`);

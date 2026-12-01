@@ -1,10 +1,10 @@
 // App-wide state and actions: the web counterpart of android playback/JamWaveCoordinator.kt.
 import { computed, signal } from '@preact/signals';
 import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchPlaylists, searchTracks, type PlaylistSearchResult, type SearchFilter } from './lib/api';
-import { MAX_IMPORT_TRACKS, PlaylistStore, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
-import { DEFAULT_SERVER_URL, generateRoomCode, normalizeHttpBaseUrl, sanitizeRoomCode } from './lib/links';
+import { MAX_IMPORT_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
+import { DEFAULT_SERVER_URL, generateRoomCode, safeThumbnailUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
-import { currentTrack, type RoomState, type Track, type TrackInput } from './lib/protocol';
+import { currentTrack, type ClientMessage, type RoomState, type Track, type TrackInput } from './lib/protocol';
 import { RoomSocket, type ConnectionState } from './lib/socket';
 import { YouTubeEngine } from './lib/youtube';
 
@@ -29,7 +29,10 @@ export const clientId = (() => {
 
 // ---------- state ----------
 export const displayName = signal(load(KEY.name) ?? '');
+/** The default server (typed on the join screen, saved as jw.server). */
 export const serverUrl = signal(load(KEY.server) ?? DEFAULT_SERVER_URL);
+/** The server of the room we're in; an invite's server is used for its room only. */
+export const roomServer = signal('');
 export const inRoom = signal(false);
 export const roomCode = signal('');
 export const connection = signal<ConnectionState>('DISCONNECTED');
@@ -39,6 +42,7 @@ export const clockSynced = signal(false);
 export const bestRttMs = signal(0);
 export const isJoining = signal(false);
 export const joinError = signal<string | null>(null);
+/** An invite from the URL; its serverUrl (https only) is used only when joining that room. */
 export const pendingInvite = signal<{ roomCode: string; serverUrl: string | null } | null>(null);
 
 export const positionMs = signal(0);
@@ -179,11 +183,15 @@ export function setServerUrl(url: string): void {
   serverUrl.value = url;
 }
 
-function enterRoom(code: string, server: string, create: boolean): void {
+/** persistServer: remember `server` as the default (not for invite or rejoin servers). */
+function enterRoom(code: string, server: string, create: boolean, persistServer = true): void {
   const cleanServer = server.trim() || DEFAULT_SERVER_URL;
-  save(KEY.server, cleanServer);
+  if (persistServer) {
+    save(KEY.server, cleanServer);
+    serverUrl.value = cleanServer;
+  }
   stampRoom(code, cleanServer);
-  serverUrl.value = cleanServer;
+  roomServer.value = cleanServer;
   lastNotifiedVersion = -1;
   recentIds.length = 0;
   lastSeedAttempt = null;
@@ -208,7 +216,10 @@ export function createRoom(): void {
 export function joinRoom(rawCode: string): void {
   const code = sanitizeRoomCode(rawCode);
   if (!code) { joinError.value = 'Enter a valid room code'; pendingInvite.value = null; return; }
-  enterRoom(code, serverUrl.value, false);
+  const invite = pendingInvite.value;
+  // The join screen shows an invite's server next to its code, so this tap is the confirm.
+  if (invite?.serverUrl && invite.roomCode === code) enterRoom(code, invite.serverUrl, false, false);
+  else enterRoom(code, serverUrl.value, false);
 }
 
 function resetRoom(): void {
@@ -216,6 +227,7 @@ function resetRoom(): void {
   inRoom.value = false;
   room.value = null;
   roomCode.value = '';
+  roomServer.value = '';
   engine.setRoom(null);
   save(KEY.room, null);
   searchQuery.value = '';
@@ -242,7 +254,7 @@ function stampRoom(code: string, server: string): void {
   save(KEY.room, JSON.stringify({ code, server, at: Date.now() } satisfies SavedRoom));
 }
 function refreshRoomStamp(): void {
-  if (inRoom.value && roomCode.value) stampRoom(roomCode.value, serverUrl.value);
+  if (inRoom.value && roomCode.value) stampRoom(roomCode.value, roomServer.value || serverUrl.value);
 }
 if (typeof window !== 'undefined') {
   setInterval(refreshRoomStamp, 15_000);
@@ -265,13 +277,13 @@ export function savedRoom(): (SavedRoom & { expiresAt: number }) | null {
 export function rejoinSaved(): boolean {
   const s = savedRoom();
   if (!s) return false;
-  enterRoom(s.code, s.server, false);
+  enterRoom(s.code, s.server, false, false);
   return true;
 }
 
+/** Holds an invite until the user joins; never changes the default server. */
 export function applyInvite(invite: { roomCode: string; serverUrl: string | null }): void {
   pendingInvite.value = invite;
-  if (invite.serverUrl) serverUrl.value = normalizeHttpBaseUrl(invite.serverUrl);
 }
 
 // ---------- commands ----------
@@ -378,6 +390,10 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchAbort: AbortController | null = null;
 let lastSearched: { q: string; filter: SearchFilter } | null = null;
 
+// Aborted searches are also detached, so their finally blocks can't flip isSearching for a newer one.
+function abortSongSearch(): void { searchAbort?.abort(); searchAbort = null; }
+function abortPlaylistSearch(): void { playlistSearchAbort?.abort(); playlistSearchAbort = null; }
+
 export function setSearchFilter(f: SearchFilter): void {
   if (searchFilter.value === f) return;
   searchFilter.value = f;
@@ -388,6 +404,11 @@ export function setSearchFilter(f: SearchFilter): void {
 export function setSearchTab(tab: SearchTab): void {
   searchTab.value = tab;
   searchError.value = null;
+  // Nothing in flight may land on the new tab; searchSongs below restarts what this tab needs.
+  clearTimeout(searchTimer);
+  abortSongSearch();
+  abortPlaylistSearch();
+  isSearching.value = false;
   if (playlistPreview.value) { playlistAbort?.abort(); playlistPreview.value = null; }
   if (tab === 'songs' || tab === 'videos') {
     searchFilter.value = tab;
@@ -401,7 +422,7 @@ let lastPlaylistQuery = '';
 
 function runPlaylistSearch(q: string, immediate: boolean): void {
   if (q.length < 2) {
-    playlistSearchAbort?.abort();
+    abortPlaylistSearch();
     lastPlaylistQuery = '';
     playlistResults.value = [];
     isSearching.value = false;
@@ -409,7 +430,8 @@ function runPlaylistSearch(q: string, immediate: boolean): void {
   }
   if (!immediate && q.toLowerCase() === lastPlaylistQuery && playlistResults.value.length) return;
   const run = async () => {
-    playlistSearchAbort?.abort();
+    abortSongSearch();
+    abortPlaylistSearch();
     const ctrl = new AbortController();
     playlistSearchAbort = ctrl;
     isSearching.value = true;
@@ -446,16 +468,18 @@ export function searchSongs(query: string, immediate = false): void {
   clearTimeout(searchTimer);
   const link = parsePlaylistLink(q);
   if (link) {
-    searchAbort?.abort();
+    abortSongSearch();
+    abortPlaylistSearch();
     isSearching.value = false;
     loadPlaylistPreview(link);
     return;
   }
   if (playlistPreview.value) { playlistAbort?.abort(); playlistPreview.value = null; }
-  if (searchTab.value === 'saved') { isSearching.value = false; return; }
-  if (searchTab.value === 'playlists') { searchAbort?.abort(); runPlaylistSearch(q, immediate); return; }
+  if (searchTab.value === 'saved') { abortSongSearch(); abortPlaylistSearch(); isSearching.value = false; return; }
+  if (searchTab.value === 'playlists') { abortSongSearch(); runPlaylistSearch(q, immediate); return; }
+  abortPlaylistSearch();
   if (q.length < 2) {
-    searchAbort?.abort();
+    abortSongSearch();
     lastSearched = null;
     searchResults.value = [];
     isSearching.value = false;
@@ -463,7 +487,7 @@ export function searchSongs(query: string, immediate = false): void {
   }
   const hit = getCachedSearch(q, filter);
   if (hit) {
-    searchAbort?.abort();
+    abortSongSearch();
     lastSearched = { q, filter };
     searchResults.value = hit;
     isSearching.value = false;
@@ -471,7 +495,8 @@ export function searchSongs(query: string, immediate = false): void {
   }
   if (!immediate && lastSearched && lastSearched.filter === filter && lastSearched.q.toLowerCase() === q.toLowerCase() && searchResults.value.length) return;
   const run = async () => {
-    searchAbort?.abort();
+    abortSongSearch();
+    abortPlaylistSearch();
     const ctrl = new AbortController();
     searchAbort = ctrl;
     isSearching.value = true;
@@ -512,16 +537,19 @@ function loadPlaylistPreview(link: PlaylistLink, fromResults = false): void {
 
 export type AddMode = 'all' | 'shuffle' | 'next';
 
-/** Sends a whole playlist as one CMD_ADD_TRACKS, so it lands as a single action for everyone. */
-export function addPlaylistToRoom(tracks: TrackInput[], label: string, mode: AddMode): void {
-  if (!tracks.length) return;
-  const ordered = (mode === 'shuffle' ? shuffled(tracks) : tracks).slice(0, MAX_IMPORT_TRACKS);
-  socket.send({
-    type: 'CMD_ADD_TRACKS',
-    position: mode === 'next' ? 'next' : 'end',
-    label: label.slice(0, 80),
-    tracks: ordered.map(({ videoId, title, artist, durationMs: d, thumbnailUrl }) => ({ videoId, title, artist, durationMs: d, thumbnailUrl })),
-  });
+/**
+ * Sends a whole playlist as one CMD_ADD_TRACKS, so it lands as a single action for everyone.
+ * Sends at most MAX_IMPORT_TRACKS, trimmed further to stay under the server's message size limit.
+ * Returns how many tracks were sent: 0 when nothing was (not connected).
+ */
+export function addPlaylistToRoom(tracks: TrackInput[], label: string, mode: AddMode): number {
+  if (!tracks.length) return 0;
+  const ordered = (mode === 'shuffle' ? shuffled(tracks) : tracks).slice(0, MAX_IMPORT_TRACKS)
+    .map(({ videoId, title, artist, durationMs: d, thumbnailUrl }) => ({ videoId, title, artist, durationMs: d, thumbnailUrl }));
+  const build = (list: typeof ordered): ClientMessage => ({ type: 'CMD_ADD_TRACKS', position: mode === 'next' ? 'next' : 'end', label: label.slice(0, 80), tracks: list });
+  const fitted = fitTracksToMessage(ordered, build);
+  if (!fitted.length) return 0;
+  return socket.send(build(fitted)) ? fitted.length : 0;
 }
 
 function refreshPlaylists(): void {
@@ -645,12 +673,12 @@ function updateMediaSession(): void {
     title: t.title,
     artist: t.artist,
     album: `JamWave · ${roomCode.value}`,
-    artwork: t.thumbnailUrl ? [{ src: t.thumbnailUrl, sizes: '512x512' }] : [],
+    artwork: (() => { const src = safeThumbnailUrl(t.thumbnailUrl, t.videoId); return src ? [{ src, sizes: '512x512' }] : []; })(),
   });
   navigator.mediaSession.playbackState = room.value?.status === 'PLAYING' ? 'playing' : 'paused';
   const set = (a: MediaSessionAction, fn: (() => void) | null) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch { /* unsupported */ } };
-  set('play', togglePlayPause);
-  set('pause', togglePlayPause);
+  set('play', () => { if (room.value && room.value.status !== 'PLAYING') togglePlayPause(); });
+  set('pause', () => { if (room.value?.status === 'PLAYING') togglePlayPause(); });
   set('nexttrack', nextTrack);
   set('previoustrack', prevTrack);
 }

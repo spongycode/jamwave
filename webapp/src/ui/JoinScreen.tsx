@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import * as s from '../store';
-import { DEFAULT_SERVER_URL } from '../lib/links';
+import { DEFAULT_SERVER_URL, sameServer, serverHost } from '../lib/links';
 import { Icon } from './icons';
 
 const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
@@ -31,6 +31,9 @@ export function JoinScreen() {
     if (invite) s.joinRoom(invite.roomCode);
   };
   const canJoin = !!code.trim() && !joining;
+  // An invite for a room on another server says so, so joining it is a visible choice.
+  const inviteHost = invite?.serverUrl && !sameServer(invite.serverUrl, s.serverUrl.value) ? serverHost(invite.serverUrl) : null;
+  const cancelInvite = () => { s.pendingInvite.value = null; setCode(''); };
 
   return (
     <div class="join-wrap">
@@ -56,8 +59,8 @@ export function JoinScreen() {
         <section class="card" style={{ gap: 16 }}>
           {invite && (
             <div class="invite-banner">
-              <span class="t-label">Joining room {invite.roomCode} once saved</span>
-              <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={() => { s.pendingInvite.value = null; setCode(''); }} aria-label="Cancel room invite">
+              <span class="t-label" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Joining room {invite.roomCode}{inviteHost ? ` on ${inviteHost}` : ''} once saved</span>
+              <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={cancelInvite} aria-label="Cancel room invite">
                 <Icon name="close" />
               </button>
             </div>
@@ -93,6 +96,14 @@ export function JoinScreen() {
             Create Room
           </button>
           <div class="divider t-label-s muted">or join</div>
+          {inviteHost && invite && code === invite.roomCode && (
+            <div class="invite-banner">
+              <span class="t-label" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Invite to room {invite.roomCode} on {inviteHost}</span>
+              <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={cancelInvite} aria-label="Cancel room invite">
+                <Icon name="close" />
+              </button>
+            </div>
+          )}
           <div class="code-pill">
             <input
               placeholder="Enter room code (e.g. JAM42X)"

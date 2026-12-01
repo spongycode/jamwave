@@ -1,7 +1,8 @@
 // Port of android playback/ClockSyncTracker.kt: SNTP offset between performance.now()
 // and the server's monotonic epoch-aligned clock, filtered to the lowest-RTT samples.
+// Samples older than maxAgeMs are dropped so the offset follows clock drift and laptop sleep.
 
-interface Sample { rtt: number; offset: number }
+interface Sample { rtt: number; offset: number; at: number }
 
 export class ClockSync {
   private samples: Sample[] = [];
@@ -14,12 +15,14 @@ export class ClockSync {
     private readonly maxSamples = 32,
     private readonly lowestToAverage = 3,
     private readonly hysteresisMs = 10,
+    private readonly maxAgeMs = 180_000,
   ) {}
 
   record(t1: number, t2: number, t3: number, t4: number = this.now()): Sample {
     const rtt = Math.max(0, (t4 - t1) - (t3 - t2));
     const offset = ((t2 - t1) + (t3 - t4)) / 2;
-    const sample = { rtt, offset };
+    const sample = { rtt, offset, at: t4 };
+    this.samples = this.samples.filter((s) => t4 - s.at <= this.maxAgeMs);
     if (this.samples.length >= this.maxSamples) {
       // Keep the clean low-RTT baseline: evict the worst sample, not the oldest.
       let worst = 0;

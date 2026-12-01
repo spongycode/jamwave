@@ -20,7 +20,7 @@ const siteRootFiles: Plugin = {
   },
 };
 
-// Built into ../web/app (the Cloudflare Pages deploy folder, a separate private repo) and served
+// Built into ../web/app (the Cloudflare Pages deploy folder, not part of this repo) and served
 // at /app/. The Pages project has no build step, so the built files are committed there.
 export default defineConfig({
   base: '/app/',
@@ -32,7 +32,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5174,
-    // In dev, /api/* goes to the local search Worker (wrangler dev on 8787).
-    proxy: { '/api': 'http://127.0.0.1:8787' },
+    // In dev, /api/* goes to the local Pages Function (`wrangler pages dev ../web --port 8788`).
+    proxy: { '/api': 'http://127.0.0.1:8788' },
   },
 });

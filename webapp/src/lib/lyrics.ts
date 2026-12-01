@@ -163,26 +163,34 @@ export function findActiveLineIndex(lines: LyricLine[], positionMs: number): num
 
 const cache = new Map<string, LyricsData | null>();
 
-async function searchLrcLib(query: string, signal?: AbortSignal): Promise<LrcCandidate[]> {
+/** Candidates from LRCLIB; null when the request failed (network error or non-2xx). */
+async function searchLrcLib(query: string, signal?: AbortSignal): Promise<LrcCandidate[] | null> {
   try {
     const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`, { signal });
-    if (!res.ok) return [];
+    if (!res.ok) return null;
     const body = await res.json();
     return Array.isArray(body) ? body : [];
   } catch {
-    return [];
+    return null;
   }
 }
 
 export async function fetchLyrics(track: Pick<Track, 'videoId' | 'title' | 'artist' | 'durationMs'>, signal?: AbortSignal): Promise<LyricsData | null> {
   if (cache.has(track.videoId)) return cache.get(track.videoId) ?? null;
+  let failed = false;
+  const search = async (q: string) => {
+    const found = await searchLrcLib(q, signal);
+    if (found === null) failed = true;
+    return found ?? [];
+  };
   const primary = buildSearchQuery(track.title, track.artist);
-  let candidates = primary ? await searchLrcLib(primary, signal) : [];
+  let candidates = primary ? await search(primary) : [];
   if (!candidates.length) {
     const fallback = buildFallbackQuery(track.title, track.artist);
-    if (fallback && fallback !== primary) candidates = await searchLrcLib(fallback, signal);
+    if (fallback && fallback !== primary) candidates = await search(fallback);
   }
   const result = selectBestCandidate(candidates, track.durationMs, cleanArtistHint(track.artist));
-  if (!signal?.aborted) cache.set(track.videoId, result);
+  // "No lyrics" is only remembered after LRCLIB actually answered; a failed request retries next time.
+  if (!signal?.aborted && (result || !failed)) cache.set(track.videoId, result);
   return result;
 }

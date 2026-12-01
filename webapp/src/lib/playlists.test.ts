@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SAVED_PLAYLISTS, MAX_SAVED_TRACKS, PlaylistStore, parsePlaylistLink, shuffled } from './playlists';
+import { MAX_SAVED_PLAYLISTS, MAX_SAVED_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, shuffled } from './playlists';
 
 const track = (i: number) => ({ videoId: `vid${String(i).padStart(8, '0')}`, title: `T${i}`, artist: 'A', durationMs: 200_000, thumbnailUrl: '' });
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -12,6 +12,9 @@ describe('parsePlaylistLink', () => {
     expect(parsePlaylistLink('https://youtu.be/fsiPzT50ZiM?list=PLabcdefghij')).toEqual({ listId: 'PLabcdefghij', videoId: 'fsiPzT50ZiM' });
     expect(parsePlaylistLink('https://music.youtube.com/browse/VLPLabcdefghij?list=VLPLabcdefghij')).toEqual({ listId: 'PLabcdefghij' });
     expect(parsePlaylistLink('PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI')).toEqual({ listId: 'PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI' });
+    expect(parsePlaylistLink('OLAK5uy_kDxY4xsmWdGvYXIzj1bhPEDBkd7cqOTCY')).toEqual({ listId: 'OLAK5uy_kDxY4xsmWdGvYXIzj1bhPEDBkd7cqOTCY' });
+    expect(parsePlaylistLink('UUX6OQ3DkcsbYNE6H8uQQuVA')).toEqual({ listId: 'UUX6OQ3DkcsbYNE6H8uQQuVA' });
+    expect(parsePlaylistLink('RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs')).toEqual({ listId: 'RDCLAK5uy_kmPRjHDECIcuVwnKsx2Ng7fyNgFKWNJFs' });
   });
   it('ignores searches, private lists and other sites', () => {
     expect(parsePlaylistLink('arijit singh')).toBeNull();
@@ -20,6 +23,10 @@ describe('parsePlaylistLink', () => {
     expect(parsePlaylistLink('https://www.youtube.com/playlist?list=WL')).toBeNull();
     expect(parsePlaylistLink('https://example.com/playlist?list=PLabcdefghij')).toBeNull();
     expect(parsePlaylistLink('Playlist')).toBeNull();
+    // All-caps words that happen to start with a prefix are searches, not ids.
+    expect(parsePlaylistLink('FLASHLIGHTS')).toBeNull();
+    expect(parsePlaylistLink('PLAYBOICARTI')).toBeNull();
+    expect(parsePlaylistLink('PLAYBOICARTIWHOLELOTTARED')).toBeNull();
   });
 });
 
@@ -49,6 +56,19 @@ describe('PlaylistStore', () => {
     const broken = new PlaylistStore({ getItem: () => '{not json', setItem: () => {} });
     expect(broken.list()).toEqual([]);
     expect(new PlaylistStore(null).list()).toEqual([]);
+  });
+});
+
+describe('fitTracksToMessage', () => {
+  const build = (tracks: unknown[]) => ({ type: 'CMD_ADD_TRACKS', position: 'end', label: 'L', tracks });
+  it('keeps everything that fits and trims to the byte budget', () => {
+    const tracks = Array.from({ length: 50 }, (_, i) => track(i));
+    expect(fitTracksToMessage(tracks, build)).toBe(tracks);
+    const fitted = fitTracksToMessage(tracks, build, 1000);
+    expect(fitted.length).toBeGreaterThan(0);
+    expect(fitted.length).toBeLessThan(50);
+    expect(new TextEncoder().encode(JSON.stringify(build(fitted))).length).toBeLessThanOrEqual(1000);
+    expect(new TextEncoder().encode(JSON.stringify(build(tracks.slice(0, fitted.length + 1)))).length).toBeGreaterThan(1000);
   });
 });
 
