@@ -36,3 +36,10 @@ web-proto/
 
 # Bot song-pool cache (rebuilt weekly)
 server/bot_pools.json
+
+# Promo video build files
+promo/node_modules/
+promo/frames/
+promo/stills/
+promo/*.mp4
+promo/package-lock.json

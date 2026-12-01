@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>JamWave promo</title>
+<style>
+  :root {
+    --bg: #090a0f; --card: #131620; --card2: #1b1f2e; --border: #252a3d;
+    --accent: #7c5cff; --accent-soft: #a78bfa; --mint: #2dd4bf; --amber: #fbbf24; --rose: #f43f5e;
+    --text: #f5f7fa; --muted: #8b93a7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Noto Sans", sans-serif; color: var(--text); }
+  #stage { position: absolute; inset: 0; overflow: hidden;
+    background: radial-gradient(1200px 700px at 50% -10%, #1a1640 0%, rgba(9,10,15,0) 70%), var(--bg); }
+  .grid { position: absolute; inset: 0; opacity: .18;
+    background-image: linear-gradient(rgba(124,92,255,.25) 1px, transparent 1px), linear-gradient(90deg, rgba(124,92,255,.25) 1px, transparent 1px);
+    background-size: 80px 80px; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+  .scene { position: absolute; inset: 0; opacity: 0; }
+  .abs { position: absolute; }
+  .headline { font-weight: 800; letter-spacing: -2px; text-align: center; width: 100%; }
+  .grad { background: linear-gradient(90deg, #a78bfa, #7c5cff 45%, #2dd4bf); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .caption { position: absolute; top: 70px; width: 100%; text-align: center; font-size: 58px; font-weight: 800; letter-spacing: -1.5px; }
+  .sub { color: var(--muted); font-size: 30px; font-weight: 500; letter-spacing: 0; }
+
+  /* devices */
+  .phone { position: absolute; width: 360px; height: 740px; border-radius: 56px; background: #05060a; border: 3px solid #2b3045;
+    box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 0 10px #0d0f16, 0 0 90px rgba(124,92,255,.18); overflow: hidden; }
+  .phone .screen { position: absolute; inset: 14px; border-radius: 44px; background: var(--bg); overflow: hidden; }
+  .notch { position: absolute; top: 10px; left: 50%; width: 110px; height: 30px; margin-left: -55px; background: #000; border-radius: 20px; z-index: 5; }
+  .laptop { position: absolute; width: 900px; }
+  .laptop .lid { position: relative; height: 560px; border-radius: 26px 26px 8px 8px; background: #05060a; border: 3px solid #2b3045; padding: 18px;
+    box-shadow: 0 40px 120px rgba(0,0,0,.6), 0 0 90px rgba(45,212,191,.12); }
+  .laptop .screen { position: relative; height: 100%; border-radius: 10px; background: var(--bg); overflow: hidden; }
+  .laptop .base { height: 26px; margin: 0 -60px; border-radius: 0 0 26px 26px; background: linear-gradient(#30354a, #1b1f2e); }
+  .city { position: absolute; font-size: 26px; font-weight: 700; color: var(--muted); letter-spacing: .5px; text-align: center; width: 100%; }
+  .city b { color: var(--text); }
+
+  /* app UI */
+  .np { padding: 64px 22px 0; }
+  .art { width: 100%; aspect-ratio: 1; border-radius: 26px; position: relative; overflow: hidden; }
+  .art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 30% 25%, rgba(255,255,255,.28), transparent 45%); }
+  .t-title { font-size: 26px; font-weight: 700; margin-top: 18px; }
+  .t-artist { font-size: 18px; color: var(--muted); margin-top: 4px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--border); margin-top: 18px; position: relative; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--accent-soft)); }
+  .bar i::after { content: ""; position: absolute; right: -7px; top: -5px; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
+  .times { display: flex; justify-content: space-between; font-size: 15px; color: var(--muted); margin-top: 8px; font-family: ui-monospace, Menlo, monospace; }
+  .eq { display: flex; gap: 5px; align-items: flex-end; height: 34px; margin-top: 14px; }
+  .eq span { width: 7px; border-radius: 3px; background: var(--mint); }
+  .controls { display: flex; justify-content: center; align-items: center; gap: 34px; margin-top: 14px; }
+  .play { width: 70px; height: 70px; border-radius: 50%; background: #fff; display: grid; place-items: center; }
+  .play::before { content: ""; width: 8px; height: 26px; border-left: 8px solid #0b0c12; border-right: 8px solid #0b0c12; box-sizing: content-box; width: 6px; }
+  .ctl { width: 22px; height: 22px; border-radius: 4px; background: var(--muted); opacity: .6; }
+
+  .lt { display: grid; grid-template-columns: 300px 1fr; gap: 30px; padding: 34px; height: 100%; }
+  .lt .art { border-radius: 22px; }
+  .lt .t-title { font-size: 30px; }
+  .room { display: inline-flex; gap: 10px; align-items: center; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; font-weight: 700; letter-spacing: 3px; font-size: 16px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px var(--mint); }
+
+  .badge { position: absolute; padding: 16px 30px; border-radius: 999px; background: #0c2724; border: 1px solid rgba(45,212,191,.5); color: var(--mint);
+    font-size: 30px; font-weight: 700; display: flex; gap: 14px; align-items: center; box-shadow: 0 0 60px rgba(45,212,191,.25); white-space: nowrap; }
+  .badge .dot { width: 14px; height: 14px; }
+
+  /* queue */
+  .qhead { display: flex; justify-content: space-between; align-items: center; padding: 64px 24px 14px; }
+  .qhead h3 { font-size: 26px; }
+  .qhead span { color: var(--muted); font-size: 16px; }
+  .row { display: flex; align-items: center; gap: 14px; margin: 0 16px 10px; padding: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 18px; }
+  .row .th { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+  .row .tx { min-width: 0; }
+  .row .a { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .b { font-size: 14px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.cur { border-color: var(--accent); background: rgba(124,92,255,.12); }
+  .toast { position: absolute; left: 50%; padding: 18px 28px; border-radius: 18px; background: #1f2436; border: 1px solid #343a55; font-size: 24px; font-weight: 600;
+    white-space: nowrap; box-shadow: 0 20px 60px rgba(0,0,0,.5); transform: translateX(-50%); }
+  .toast em { font-style: normal; color: var(--accent-soft); }
+  .friend { position: absolute; display: flex; align-items: center; gap: 16px; padding: 14px 24px 14px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-size: 28px; font-weight: 700; }
+  .friend .avatar { width: 56px; height: 56px; font-size: 26px; margin: 0; }
+  .friend small { display: block; font-size: 18px; font-weight: 500; color: var(--muted); margin-top: 2px; }
+  .avatar { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; font-weight: 700; margin-right: 12px; vertical-align: middle; color: #0b0c12; }
+
+  /* lyrics */
+  .lyr { position: absolute; left: 0; right: 0; text-align: center; font-size: 66px; font-weight: 800; letter-spacing: -1.5px; transition: none; }
+  .lyr.dim { color: #3a4058; }
+
+  /* playlist */
+  .search { position: absolute; left: 50%; width: 1100px; margin-left: -550px; height: 96px; border-radius: 48px; background: var(--card); border: 2px solid var(--accent);
+    display: flex; align-items: center; padding: 0 38px; gap: 22px; font-size: 32px; box-shadow: 0 0 80px rgba(124,92,255,.25); }
+  .search .ic { width: 30px; height: 30px; border: 4px solid var(--accent-soft); border-radius: 50%; position: relative; flex: none; }
+  .search .ic::after { content: ""; position: absolute; width: 4px; height: 14px; background: var(--accent-soft); right: -9px; bottom: -11px; transform: rotate(-45deg); border-radius: 2px; }
+  .caret { display: inline-block; width: 3px; height: 38px; background: var(--accent-soft); vertical-align: middle; margin-left: 2px; }
+  .card { position: absolute; left: 50%; width: 1100px; margin-left: -550px; border-radius: 30px; background: var(--card); border: 1px solid var(--border); padding: 30px; }
+  .card .top { display: flex; gap: 28px; align-items: center; }
+  .card .cover { width: 150px; height: 150px; border-radius: 22px; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; flex: none; }
+  .card h4 { font-size: 40px; font-weight: 800; }
+  .card .m { font-size: 24px; color: var(--muted); margin-top: 8px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 26px; }
+  .btn { height: 76px; border-radius: 20px; display: grid; place-items: center; font-size: 26px; font-weight: 700; background: var(--card2); border: 1px solid var(--border); }
+  .btn.p { background: var(--accent); border-color: var(--accent); }
+
+  /* finale */
+  .cta { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: 26px; }
+  .pill { padding: 22px 34px; border-radius: 22px; font-size: 30px; font-weight: 700; background: var(--card); border: 1px solid var(--border); white-space: nowrap; }
+  .pill.p { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 70px rgba(124,92,255,.45); }
+  .pill small { display: block; font-size: 20px; font-weight: 600; opacity: .8; margin-bottom: 6px; letter-spacing: .5px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid"></div>
+
+  <!-- S1: hook -->
+  <div class="scene" id="s1">
+    <svg class="abs" width="1920" height="1080" style="left:0;top:0">
+      <defs><linearGradient id="arc" x1="0" x2="1"><stop offset="0" stop-color="#a78bfa"/><stop offset="1" stop-color="#2dd4bf"/></linearGradient></defs>
+      <path id="arcPath" d="M 560 640 Q 960 300 1360 640" fill="none" stroke="url(#arc)" stroke-width="5" stroke-linecap="round" />
+      <circle id="pulse" r="10" fill="#fff" />
+    </svg>
+    <div class="abs" id="cityA" style="left:470px;top:665px;width:180px;text-align:center"><div class="dot" style="width:22px;height:22px;margin:0 auto 14px"></div><div class="sub" style="color:#f5f7fa;font-weight:700">Mumbai</div></div>
+    <div class="abs" id="cityB" style="left:1270px;top:665px;width:180px;text-align:center"><div class="dot" style="width:22px;height:22px;margin:0 auto 14px;background:#a78bfa;box-shadow:0 0 12px #a78bfa"></div><div class="sub" style="color:#f5f7fa;font-weight:700">London</div></div>
+    <div class="abs headline" id="h1a" style="top:190px;font-size:96px">Your friends are far away.</div>
+    <div class="abs headline" id="h1b" style="top:190px;font-size:96px"><span class="grad">Your music doesn't have to be.</span></div>
+  </div>
+
+  <!-- S2: two devices in sync -->
+  <div class="scene" id="s2">
+    <div class="caption" id="c2">Press play once. <span class="grad">Everyone hears the same second.</span></div>
+    <div class="phone" id="phone2" style="left:250px;top:230px"><div class="notch"></div><div class="screen"><div class="np">
+      <div class="art" style="background:linear-gradient(135deg,#ff2d55,#7c5cff 60%,#0b0c12)"></div>
+      <div class="t-title">Blinding Lights</div><div class="t-artist">The Weeknd</div>
+      <div class="bar"><i id="pb1"></i></div><div class="times"><span id="tm1">1:02</span><span>3:20</span></div>
+      <div class="eq" id="eq1"></div>
+      <div class="controls" style="margin-top:28px"><div class="ctl"></div><div class="play"></div><div class="ctl"></div></div>
+    </div></div></div>
+    <div class="city" style="left:250px;width:360px;top:990px"><b>Mumbai</b> · 9:41 PM</div>
+    <div class="laptop" id="laptop2" style="left:770px;top:250px"><div class="lid"><div class="screen"><div class="lt">
+      <div><div class="art" style="background:linear-gradient(135deg,#ff2d55,#7c5cff 60%,#0b0c12)"></div></div>
+      <div style="padding-top:10px">
+        <div class="room"><span class="dot"></span>JAM42X</div>
+        <div class="t-title" style="margin-top:30px">Blinding Lights</div><div class="t-artist">The Weeknd</div>
+        <div class="bar" style="margin-top:34px"><i id="pb2"></i></div><div class="times"><span id="tm2">1:02</span><span>3:20</span></div>
+        <div class="eq" id="eq2" style="height:54px"></div>
+        <div class="sub" style="font-size:20px;margin-top:26px">4 listening · Priya, Sam, Leo, you</div>
+      </div>
+    </div></div></div><div class="base"></div></div>
+    <div class="city" style="left:770px;width:900px;top:900px"><b>London</b> · 4:11 PM</div>
+    <div class="badge" id="badge2" style="left:1145px;top:690px"><span class="dot"></span>in sync · 88 ms apart</div>
+  </div>
+
+  <!-- S3: shared queue -->
+  <div class="scene" id="s3">
+    <div class="caption">One queue. <span class="grad">Everyone adds.</span></div>
+    <div class="phone" id="phone3" style="left:780px;top:220px"><div class="notch"></div><div class="screen">
+      <div class="qhead"><h3>Up Next</h3><span id="qcount">2 tracks</span></div>
+      <div id="qlist"></div>
+    </div></div>
+    <div id="friends"></div>
+    <div id="toasts"></div>
+  </div>
+
+  <!-- S4: synced lyrics -->
+  <div class="scene" id="s4">
+    <div class="caption">Synced lyrics. <span class="grad">Sing along, together.</span></div>
+    <div id="lyrics"></div>
+    <div class="abs" id="strip4" style="left:0;right:0;top:880px;display:flex;justify-content:center;gap:22px;font-size:26px;font-weight:600;color:var(--muted)">
+      <span class="room" style="letter-spacing:0;font-size:24px;padding:12px 20px"><span class="dot"></span>Mumbai</span>
+      <span style="align-self:center">same line, same moment</span>
+      <span class="room" style="letter-spacing:0;font-size:24px;padding:12px 20px"><span class="dot"></span>London</span>
+    </div>
+  </div>
+
+  <!-- S5: playlist import -->
+  <div class="scene" id="s5">
+    <div class="caption">Paste a YouTube playlist. <span class="grad">Done.</span></div>
+    <div class="search" id="search5" style="top:270px"><div class="ic"></div><span id="typed"></span><span class="caret" id="caret"></span></div>
+    <div class="card" id="card5" style="top:420px">
+      <div class="top">
+        <div class="cover"><i style="background:#ff2d55"></i><i style="background:#7c5cff"></i><i style="background:#fbbf24"></i><i style="background:#2dd4bf"></i></div>
+        <div><h4>Road Trip Hits</h4><div class="m">YouTube playlist · 42 tracks · 2 h 51 min</div></div>
+      </div>
+      <div class="btns"><div class="btn p" id="addall">+ Add all</div><div class="btn">Shuffle in</div><div class="btn">Play next</div></div>
+    </div>
+    <div class="toast" id="toast5" style="top:900px">✓ Added <em>42 tracks</em> to the queue</div>
+  </div>
+
+  <!-- S6: call to action -->
+  <div class="scene" id="s6">
+    <div class="abs" id="logo6" style="left:50%;top:190px;transform:translateX(-50%)"><img src="logo.svg" width="170" height="170" style="border-radius:40px;box-shadow:0 0 100px rgba(124,92,255,.5)" /></div>
+    <div class="abs headline" id="h6" style="top:400px;font-size:120px">JamWave</div>
+    <div class="abs headline" id="t6" style="top:560px;font-size:48px;font-weight:700;letter-spacing:-.5px"><span class="grad">Listen together, in sync.</span></div>
+    <div class="cta" id="cta6" style="top:700px">
+      <div class="pill p"><small>Try it in your browser</small>jamwave.pages.dev/app</div>
+      <div class="pill"><small>Get the Android app</small>jamwave.pages.dev</div>
+    </div>
+    <div class="abs headline sub" id="f6" style="top:930px;font-size:26px">Free · No sign-up · Rooms with just a code</div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);           // easeOutCubic
+const inOut = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+// 0..1 while inside [a, b] with fade in/out of `f` seconds at each end
+const vis = (t, a, b, f = .45) => clamp((t - a) / f) * clamp((b - t) / f);
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const SCENES = [['s1', 0, 3.4], ['s2', 3.2, 9.2], ['s3', 9.0, 14.2], ['s4', 14.0, 18.2], ['s5', 18.0, 21.8], ['s6', 21.6, 25.6]];
+const TOTAL = 25;
+
+// equalizers (same seed on both devices: they move in lockstep)
+for (const id of ['eq1', 'eq2']) $(id).innerHTML = Array.from({ length: id === 'eq1' ? 22 : 28 }, () => '<span></span>').join('');
+const QUEUE = [
+  ['Blinding Lights', 'The Weeknd', 'you', ['#ff2d55', '#7c5cff']],
+  ['Levitating', 'Dua Lipa', 'olivia', ['#a78bfa', '#ec4899']],
+  ['Shape of You', 'Ed Sheeran', 'आरव', ['#38bdf8', '#7c5cff']],
+  ['As It Was', 'Harry Styles', 'ليلى', ['#fbbf24', '#f97316']],
+  ['bad guy', 'Billie Eilish', 'дима', ['#22c55e', '#0f172a']],
+  ['Uptown Funk', 'Mark Ronson ft. Bruno Mars', 'olivia', ['#f43f5e', '#fbbf24']],
+  ['Someone Like You', 'Adele', 'आरव', ['#64748b', '#1e293b']],
+];
+const AVA = { 'olivia': '#a78bfa', 'आरव': '#fbbf24', 'ليلى': '#2dd4bf', 'дима': '#38bdf8' };
+const ADDS = [[1, 10.0], [2, 10.9], [3, 11.8], [4, 12.7], [5, 13.3], [6, 13.8]];
+const FRIENDS = [['olivia', 'New York', 330, 360], ['आरव', 'Mumbai', 330, 620], ['ليلى', 'Dubai', 1290, 360], ['дима', 'Moscow', 1290, 620]];
+const LYRICS = [
+  'city lights are calling out your name',
+  "we're miles apart but on the same beat",
+  'turn it up, the night is ours',
+];
+$('lyrics').innerHTML = LYRICS.map((l, i) => `<div class="lyr" id="ly${i}">${l}</div>`).join('');
+const LINK = 'youtube.com/playlist?list=PLroadtrip42';
+
+function render(t) {
+  for (const [id, a, b] of SCENES) $(id).style.opacity = vis(t, a, b);
+
+  // S1: arc draws, pulse travels, two headlines swap
+  const path = $('arcPath'), len = path.getTotalLength();
+  const draw = ease((t - .2) / 1.4);
+  path.style.strokeDasharray = len; path.style.strokeDashoffset = len * (1 - draw);
+  const p = path.getPointAtLength(len * ((t * .55) % 1));
+  $('pulse').setAttribute('cx', p.x); $('pulse').setAttribute('cy', p.y); $('pulse').style.opacity = draw;
+  $('cityA').style.opacity = ease(t / .6); $('cityB').style.opacity = ease((t - .9) / .6);
+  const a1 = vis(t, 0, 1.75, .35), b1 = vis(t, 1.6, 3.6, .35);
+  $('h1a').style.opacity = a1; $('h1a').style.transform = `translateY(${(1 - ease(t / .5)) * 30}px)`;
+  $('h1b').style.opacity = b1; $('h1b').style.transform = `translateY(${(1 - ease((t - 1.6) / .5)) * 30}px) scale(${1 + .02 * ease((t - 1.6) / 1.5)})`;
+
+  // S2: devices slide in; identical progress + EQ on both
+  const in2 = ease((t - 3.2) / .8);
+  $('phone2').style.transform = `translateX(${(1 - in2) * -120}px) rotate(${-4 + 4 * in2}deg)`;
+  $('laptop2').style.transform = `translateX(${(1 - in2) * 120}px)`;
+  const song = 62 + Math.max(0, t - 3.4);
+  for (const [bar, tm] of [['pb1', 'tm1'], ['pb2', 'tm2']]) { $(bar).style.width = `${(song / 200) * 100}%`; $(tm).textContent = fmt(song); }
+  for (const id of ['eq1', 'eq2']) [...$(id).children].forEach((el, i) => {
+    const h = .25 + .75 * Math.abs(Math.sin(t * 7.3 + i * .55) * Math.sin(t * 2.1 + i * 1.3));
+    el.style.height = `${h * 100}%`;
+  });
+  const bIn = ease((t - 4.6) / .5);
+  $('badge2').style.opacity = bIn; $('badge2').style.transform = `scale(${.8 + .2 * bIn})`;
+
+  // S3: queue fills, toasts pop
+  const shown = 2 + ADDS.filter(([, at]) => t >= at).length;
+  $('qcount').textContent = `${shown} tracks`;
+  $('qlist').innerHTML = QUEUE.slice(0, shown).map(([title, artist, by, [c1, c2]], i) => {
+    const at = i < 2 ? 0 : ADDS[i - 2]?.[1] ?? 0;
+    const k = i < 2 ? 1 : ease((t - at) / .35);
+    return `<div class="row ${i === 0 ? 'cur' : ''}" style="opacity:${k};transform:translateX(${(1 - k) * 60}px)">
+      <div class="th" style="background:linear-gradient(135deg,${c1},${c2})"></div>
+      <div class="tx"><div class="a">${title}</div><div class="b">${artist} · ${by}</div></div></div>`;
+  }).join('');
+  $('friends').innerHTML = FRIENDS.map(([name, city, x, y], i) => {
+    const k = ease((t - 9.2 - i * .12) / .4);
+    const added = ADDS.filter(([qi, at]) => QUEUE[qi][2] === name && t >= at).map(([, at]) => at);
+    const glow = added.length ? clamp(1 - (t - added[added.length - 1]) / .9) : 0;
+    return `<div class="friend" style="left:${x}px;top:${y}px;opacity:${k};transform:translateY(${(1 - k) * 20}px) scale(${1 + glow * .06});border-color:${glow > 0 ? AVA[name] : ''};box-shadow:0 0 ${50 * glow}px ${AVA[name]}">
+      <span class="avatar" style="background:${AVA[name]}">${name[0]}</span><span>${name}<small>${city}</small></span></div>`;
+  }).join('');
+  const lastAdd = [...ADDS].reverse().find(([, at]) => t >= at);
+  $('toasts').innerHTML = '';
+  if (lastAdd && t < 14.2) {
+    const [qi, at] = lastAdd; const [title, , by] = QUEUE[qi];
+    const k = ease((t - at) / .3);
+    $('toasts').innerHTML = `<div class="toast" style="top:${985 - k * 12}px;opacity:${k}"><span class="avatar" style="background:${AVA[by]}">${by[0]}</span><b>${by}</b> added <em>${title}</em></div>`;
+  }
+
+  // S4: lyrics scroll, active line lit
+  const lt = t - 14.3, step = 1.25;
+  const active = clamp(Math.floor(lt / step), 0, LYRICS.length - 1);
+  LYRICS.forEach((_, i) => {
+    const el = $(`ly${i}`); const off = i - lt / step;
+    el.style.top = `${500 + off * 150}px`;
+    const on = i === active && lt >= 0;
+    el.className = 'lyr' + (on ? '' : ' dim');
+    el.style.color = on ? '' : '';
+    el.innerHTML = on ? `<span class="grad">${LYRICS[i]}</span>` : LYRICS[i];
+    el.style.opacity = clamp(1 - Math.abs(off) * .45);
+    el.style.transform = `scale(${on ? 1.04 : .92})`;
+  });
+
+  $('strip4').style.opacity = ease((t - 14.8) / .5);
+
+  // S5: type the link, show card, press Add all, toast
+  const chars = Math.floor(clamp((t - 18.35) / 1.0) * LINK.length);
+  $('typed').textContent = LINK.slice(0, chars);
+  $('caret').style.opacity = (Math.floor(t * 3) % 2 || chars < LINK.length) ? 1 : 0;
+  const cIn = ease((t - 19.45) / .45);
+  $('card5').style.opacity = cIn; $('card5').style.transform = `translateY(${(1 - cIn) * 40}px)`;
+  const press = t > 20.4 && t < 20.65;
+  $('addall').style.transform = `scale(${press ? .94 : 1})`;
+  $('addall').style.boxShadow = t > 20.4 ? '0 0 60px rgba(124,92,255,.6)' : 'none';
+  const tIn = ease((t - 20.65) / .3);
+  $('toast5').style.opacity = tIn; $('toast5').style.transform = `translateX(-50%) translateY(${(1 - tIn) * 20}px)`;
+
+  // S6: logo pop, headline, CTAs
+  const l6 = ease((t - 21.7) / .55);
+  $('logo6').style.opacity = l6; $('logo6').style.transform = `translateX(-50%) scale(${.6 + .4 * l6})`;
+  const h6 = ease((t - 22.0) / .5); $('h6').style.opacity = h6; $('h6').style.transform = `translateY(${(1 - h6) * 30}px)`;
+  const t6 = ease((t - 22.3) / .5); $('t6').style.opacity = t6;
+  const c6 = ease((t - 22.7) / .5); $('cta6').style.opacity = c6; $('cta6').style.transform = `translateX(-50%) translateY(${(1 - c6) * 30}px)`;
+  $('f6').style.opacity = ease((t - 23.1) / .5);
+}
+window.render = render;
+window.TOTAL = TOTAL;
+render(0);
+</script>
+</body>
+</html>
