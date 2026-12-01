@@ -161,7 +161,7 @@ export function JoinScreen() {
               onInput={(e) => s.setServerUrl(e.currentTarget.value)}
             />
           )}
-          <span class="web-badge t-label-s">Web player • beta</span>
+          <span class="web-badge t-label-s">Web player · keep this tab open while listening</span>
         </footer>
       )}
     </main>
