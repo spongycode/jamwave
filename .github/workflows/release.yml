@@ -96,7 +96,9 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           BT=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt"
-          CERT=$(awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' "$RUNNER_TEMP/certs.txt")
+          # e.g. "Signer #1 certificate SHA-256 digest: <hex>" (the prefix varies by apksigner version)
+          CERT=$(awk '/certificate SHA-256 digest/ {print tolower($NF); exit}' "$RUNNER_TEMP/certs.txt")
+          echo "Signing certificate SHA-256: $CERT"
           if [ "$CERT" != "$RELEASE_CERT_SHA256" ]; then
             echo "::error::APK is signed with an unexpected certificate ($CERT)"; exit 1
           fi
