@@ -4,6 +4,7 @@ import * as s from '../store';
 import type { Track } from '../lib/protocol';
 import { Icon } from './icons';
 import { Thumb, formatDuration, vibrate } from './common';
+import { SaveQueueDialog } from './Playlists';
 
 const SWIPE_THRESHOLD = 0.36;
 const FLING_PX_PER_MS = 0.6;
@@ -71,6 +72,7 @@ export function UpNext() {
   const auto = s.autoplay.value;
   const loadingSugg = s.isLoadingSuggestions.value;
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [savingQueue, setSavingQueue] = useState(false);
   const dragRef = useRef<DragState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -122,7 +124,10 @@ export function UpNext() {
     <section class="queue" aria-label="Up Next">
       <div class="queue-head">
         <h2 class="t-title-m" style={{ margin: 0 }}>Up Next</h2>
-        <span class="t-label-s muted">{countLabel}</span>
+        <span class="queue-head-right">
+          <span class="t-label-s muted">{countLabel}</span>
+          {n > 0 && <button class="text-btn press queue-save" onClick={() => setSavingQueue(true)} aria-label="Save queue as playlist"><Icon name="playlistAdd" />Save</button>}
+        </span>
       </div>
       {n === 0 && sugg.length === 0 && !loadingSugg ? (
         <div class="empty t-body-s">Tap Search above to add your first song</div>
@@ -206,6 +211,7 @@ export function UpNext() {
           )}
         </div>
       )}
+      {savingQueue && <SaveQueueDialog onClose={() => setSavingQueue(false)} />}
     </section>
   );
 }

@@ -31,7 +31,7 @@ Android and web clients speak the same JSON protocol and share rooms.
 
 **WebSocket** `GET /ws/{roomCode}?clientId=&name=&create=true|false`
 - Clock: `PING {t1}` -> `PONG {t1, t2, t3}`; clients report their best RTT with `CLOCK_REPORT`.
-- Queue: `CMD_ADD_TRACK`, `CMD_SELECT_TRACK`, `CMD_REMOVE_TRACK`, `CMD_MOVE_TRACK`, `CMD_SET_SUGGESTIONS`, `CMD_DISMISS_SUGGESTION`, `CMD_SET_AUTOPLAY`.
+- Queue: `CMD_ADD_TRACK`, `CMD_ADD_TRACKS` (a whole playlist as one action: `tracks`, `position` `end`|`next`, `label`; max 200), `CMD_SELECT_TRACK`, `CMD_REMOVE_TRACK`, `CMD_MOVE_TRACK`, `CMD_SET_SUGGESTIONS`, `CMD_DISMISS_SUGGESTION`, `CMD_SET_AUTOPLAY`.
 - Playback: `CMD_PLAY`, `CMD_PAUSE`, `CMD_SEEK`, `CMD_SEEKING`, `CMD_NEXT`, `CMD_PREV`, `CMD_TRACK_ENDED`, `CMD_CLIENT_READY`, `CMD_RENAME`.
 - The server broadcasts `ROOM_STATE` after every change.
 - Close codes: `4400` invalid room code, `4404` room not found, `4429` limited (server or room full, too many rooms or connections from one network).
@@ -74,9 +74,15 @@ Other behaviour in `src/lib/youtube.ts`:
 
 `/app/?debug=1` shows a live readout (drift, seek lead, playback rate, stalls split by cause) and can copy a JSON report of the last 300 player events. These reports are how the phone behaviour above was found.
 
-**Search** runs as a Cloudflare Pages Function (`webapp/api/index.js`, youtubei.js) with an in-memory cache plus the Cloudflare edge cache, so it runs from Cloudflare's network rather than a single server IP.
+**Search and playlists** run as a Cloudflare Pages Function (`webapp/api/index.js`, youtubei.js): `/api/search`, `/api/suggestions/:videoId`, and `/api/playlist/:listId` (public and unlisted playlists, albums and mixes, first 200 tracks, read anonymously) with an in-memory cache plus the Cloudflare edge cache, so it runs from Cloudflare's network rather than a single server IP.
 
 **Known limits**: mobile browsers pause the embedded player when the screen locks or the tab is in the background; there is no way around that with the embed.
+
+## Playlists
+
+No accounts. Pasting a YouTube or YouTube Music playlist, album or mix link into search shows a preview with **Add all**, **Shuffle in** and **Play next**; each sends one `CMD_ADD_TRACKS`, so the import is a single action and a single toast for everyone ("added Road Trip (42 tracks)"). Shuffling happens on the client. Private playlists can't be read without a Google login, so they aren't supported.
+
+**My playlists** are saved on the device (web: `localStorage`; Android: app storage): save a pasted playlist, or save the current queue from Up Next. Up to 100 playlists of 500 tracks each. They show in a Playlists tab in search.
 
 ## Lyrics
 

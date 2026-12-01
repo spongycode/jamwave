@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_SAVED_PLAYLISTS, MAX_SAVED_TRACKS, PlaylistStore, parsePlaylistLink, shuffled } from './playlists';
+
+const track = (i: number) => ({ videoId: `vid${String(i).padStart(8, '0')}`, title: `T${i}`, artist: 'A', durationMs: 200_000, thumbnailUrl: '' });
+const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+
+describe('parsePlaylistLink', () => {
+  it('reads playlist, album, music and watch links', () => {
+    expect(parsePlaylistLink('https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI')).toEqual({ listId: 'PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI' });
+    expect(parsePlaylistLink('music.youtube.com/playlist?list=OLAK5uy_kDxY4xsmWdGvYXIzj1bhPEDBkd7cqOTCY&si=abc')).toEqual({ listId: 'OLAK5uy_kDxY4xsmWdGvYXIzj1bhPEDBkd7cqOTCY' });
+    expect(parsePlaylistLink('https://www.youtube.com/watch?v=fsiPzT50ZiM&list=RDfsiPzT50ZiM&start_radio=1')).toEqual({ listId: 'RDfsiPzT50ZiM', videoId: 'fsiPzT50ZiM' });
+    expect(parsePlaylistLink('https://youtu.be/fsiPzT50ZiM?list=PLabcdefghij')).toEqual({ listId: 'PLabcdefghij', videoId: 'fsiPzT50ZiM' });
+    expect(parsePlaylistLink('https://music.youtube.com/browse/VLPLabcdefghij?list=VLPLabcdefghij')).toEqual({ listId: 'PLabcdefghij' });
+    expect(parsePlaylistLink('PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI')).toEqual({ listId: 'PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI' });
+  });
+  it('ignores searches, private lists and other sites', () => {
+    expect(parsePlaylistLink('arijit singh')).toBeNull();
+    expect(parsePlaylistLink('https://www.youtube.com/watch?v=fsiPzT50ZiM')).toBeNull();
+    expect(parsePlaylistLink('https://www.youtube.com/playlist?list=LL')).toBeNull();
+    expect(parsePlaylistLink('https://www.youtube.com/playlist?list=WL')).toBeNull();
+    expect(parsePlaylistLink('https://example.com/playlist?list=PLabcdefghij')).toBeNull();
+    expect(parsePlaylistLink('Playlist')).toBeNull();
+  });
+});
+
+describe('PlaylistStore', () => {
+  it('saves newest first, updates a re-saved source, renames and deletes', () => {
+    let t = 1000;
+    const store = new PlaylistStore(mem(), () => t++);
+    const a = store.save('  Road   trip ', [track(1), track(2)]);
+    const b = store.save('Chill', [track(3)], 'https://www.youtube.com/playlist?list=PL1');
+    expect(store.list().map((p) => p.name)).toEqual(['Chill', 'Road trip']);
+    store.save('Chill v2', [track(3), track(4)], 'https://www.youtube.com/playlist?list=PL1');
+    const list = store.list();
+    expect(list).toHaveLength(2);
+    expect(list[0].id).toBe(b.id);
+    expect(list[0].tracks).toHaveLength(2);
+    store.rename(a.id, 'Drive');
+    expect(store.list().find((p) => p.id === a.id)?.name).toBe('Drive');
+    store.remove(b.id);
+    expect(store.list().map((p) => p.id)).toEqual([a.id]);
+  });
+  it('enforces limits and survives bad storage', () => {
+    const store = new PlaylistStore(mem());
+    const big = store.save('Big', Array.from({ length: MAX_SAVED_TRACKS + 20 }, (_, i) => track(i)));
+    expect(big.tracks).toHaveLength(MAX_SAVED_TRACKS);
+    for (let i = 1; i < MAX_SAVED_PLAYLISTS; i++) store.save(`P${i}`, [track(i)]);
+    expect(() => store.save('One too many', [track(1)])).toThrow(/up to/);
+    const broken = new PlaylistStore({ getItem: () => '{not json', setItem: () => {} });
+    expect(broken.list()).toEqual([]);
+    expect(new PlaylistStore(null).list()).toEqual([]);
+  });
+});
+
+describe('shuffled', () => {
+  it('keeps every item and does not mutate the input', () => {
+    const items = [1, 2, 3, 4, 5];
+    const out = shuffled(items, () => 0);
+    expect(out.sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(items).toEqual([1, 2, 3, 4, 5]);
+  });
+});

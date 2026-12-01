@@ -1,0 +1,209 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import * as s from '../store';
+import type { TrackInput } from '../lib/protocol';
+import { MAX_IMPORT_TRACKS, MAX_NAME_LENGTH, type SavedPlaylist } from '../lib/playlists';
+import { Icon } from './icons';
+import { Dialog, Thumb, formatDuration } from './common';
+
+function totalDuration(tracks: TrackInput[]): string {
+  const min = Math.round(tracks.reduce((a, t) => a + (t.durationMs || 0), 0) / 60000);
+  return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`;
+}
+
+/** Preview of a playlist with the three ways to put it in the room. */
+export function PlaylistCard({
+  title, subtitle, thumbnailUrl, tracks, note, onAdd, children,
+}: {
+  title: string;
+  subtitle: string;
+  thumbnailUrl: string;
+  tracks: TrackInput[];
+  note?: string;
+  onAdd: (mode: s.AddMode) => void;
+  children?: ComponentChildren;
+}) {
+  const first = tracks[0];
+  return (
+    <div class="pl-card">
+      <div class="pl-head">
+        <div class="pl-cover"><Thumb src={thumbnailUrl} videoId={first?.videoId} /></div>
+        <div class="row-text">
+          <div class="t-title-s pl-title">{title}</div>
+          <div class="t-label-s muted ellipsis">{subtitle}</div>
+          <div class="t-label-s muted">{tracks.length} tracks • {totalDuration(tracks)}{note ? ` • ${note}` : ''}</div>
+        </div>
+      </div>
+      <div class="pl-actions">
+        <button class="btn-primary press pl-btn" onClick={() => onAdd('all')} disabled={!tracks.length}><Icon name="add" />Add all</button>
+        <button class="btn-secondary press pl-btn" onClick={() => onAdd('shuffle')} disabled={!tracks.length}><Icon name="shuffle" />Shuffle in</button>
+        <button class="btn-secondary press pl-btn" onClick={() => onAdd('next')} disabled={!tracks.length}><Icon name="next" />Play next</button>
+      </div>
+      {children}
+      <div class="pl-tracks">
+        {tracks.slice(0, 5).map((t, i) => (
+          <div key={`${t.videoId}-${i}`} class="pl-track">
+            <span class="t-label-s muted pl-num">{i + 1}</span>
+            <div class="row-text">
+              <div class="t-body-s ellipsis">{t.title}</div>
+              <div class="t-label-s muted ellipsis">{t.artist} • {formatDuration(t.durationMs)}</div>
+            </div>
+          </div>
+        ))}
+        {tracks.length > 5 && <div class="t-label-s muted pl-more">+ {tracks.length - 5} more</div>}
+      </div>
+    </div>
+  );
+}
+
+const addedToast = (n: number, mode: s.AddMode) =>
+  mode === 'next' ? `Playing ${n} tracks next` : mode === 'shuffle' ? `Shuffled ${n} tracks into the queue` : `Added ${n} tracks`;
+
+/** A pasted YouTube link: loading, error, or its preview with Save. */
+export function PastedPlaylist({ onDone }: { onDone: () => void }) {
+  const p = s.playlistPreview.value;
+  if (!p) return null;
+  if (p.error) return <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{p.error}</div>;
+  if (!p.data) {
+    return (
+      <div class="lyrics-center" style={{ height: 'auto', paddingTop: 40 }}>
+        <span class="spinner" style={{ width: 36, height: 36, borderWidth: 2.5, color: 'var(--accent)' }} />
+        <div class="t-body-s" style={{ marginTop: 12 }}>Opening playlist…</div>
+      </div>
+    );
+  }
+  const d = p.data;
+  const saved = s.isPlaylistSaved(p.link);
+  const note = d.truncated ? `first ${MAX_IMPORT_TRACKS}` : d.total > d.tracks.length ? `${d.total - d.tracks.length} unavailable` : undefined;
+  return (
+    <PlaylistCard
+      title={d.title}
+      subtitle={d.author ? `YouTube playlist • ${d.author}` : 'YouTube playlist'}
+      thumbnailUrl={d.thumbnailUrl}
+      tracks={d.tracks}
+      note={note}
+      onAdd={(mode) => { s.addPlaylistToRoom(d.tracks, d.title, mode); s.showToast(addedToast(Math.min(d.tracks.length, MAX_IMPORT_TRACKS), mode)); onDone(); }}
+    >
+      <button class="text-btn press pl-save" onClick={() => s.savePlaylist(d.title, d.tracks, p.link)}>
+        <Icon name={saved ? 'check' : 'playlistAdd'} />{saved ? 'Saved to My playlists (tap to update)' : 'Save to My playlists'}
+      </button>
+    </PlaylistCard>
+  );
+}
+
+/** The Playlists tab: saved playlists, filtered by the search text. */
+export function SavedPlaylists({ filter, onDone }: { filter: string; onDone: () => void }) {
+  const list = s.savedPlaylists.value;
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<SavedPlaylist | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<SavedPlaylist | null>(null);
+  const q = filter.trim().toLowerCase();
+  const shown = q ? list.filter((p) => p.name.toLowerCase().includes(q)) : list;
+  const open = list.find((p) => p.id === openId) ?? null;
+
+  if (!list.length) {
+    return (
+      <div class="empty t-body-s" style={{ padding: '40px 16px' }}>
+        No saved playlists yet. Paste a YouTube playlist link in search, or save the queue from Up Next.
+      </div>
+    );
+  }
+  return (
+    <>
+      {open ? (
+        <>
+          <button class="text-btn press muted pl-back" onClick={() => setOpenId(null)}><Icon name="arrowBack" />All playlists</button>
+          <PlaylistCard
+            title={open.name}
+            subtitle="Saved on this device"
+            thumbnailUrl={open.tracks[0]?.thumbnailUrl ?? ''}
+            tracks={open.tracks}
+            onAdd={(mode) => { s.addPlaylistToRoom(open.tracks, open.name, mode); s.showToast(addedToast(Math.min(open.tracks.length, MAX_IMPORT_TRACKS), mode)); onDone(); }}
+          >
+            <div class="pl-manage">
+              <button class="text-btn press" onClick={() => setRenaming(open)}><Icon name="edit" />Rename</button>
+              <button class="text-btn press" style={{ color: 'var(--rose)' }} onClick={() => setConfirmDelete(open)}><Icon name="delete" />Delete</button>
+            </div>
+          </PlaylistCard>
+        </>
+      ) : shown.length ? (
+        shown.map((p) => (
+          <div key={p.id} class="result press" role="button" tabIndex={0} onClick={() => setOpenId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(p.id); }}>
+            <Thumb src={p.tracks[0]?.thumbnailUrl ?? ''} videoId={p.tracks[0]?.videoId} />
+            <div class="row-text">
+              <div class="t-body ellipsis">{p.name}</div>
+              <div class="t-label-s muted ellipsis">{p.tracks.length} tracks • {totalDuration(p.tracks)}</div>
+            </div>
+            <span class="muted" style={{ fontSize: 18, display: 'flex' }}><Icon name="arrowForward" /></span>
+          </div>
+        ))
+      ) : (
+        <div class="empty t-body-s">No saved playlist matches "{filter.trim()}"</div>
+      )}
+      {renaming && (
+        <NameDialog
+          title="Rename playlist"
+          initial={renaming.name}
+          confirm="Save"
+          onClose={() => setRenaming(null)}
+          onConfirm={(name) => { s.renamePlaylist(renaming.id, name); setRenaming(null); }}
+        />
+      )}
+      {confirmDelete && (
+        <Dialog onClose={() => setConfirmDelete(null)} label="Delete playlist">
+          <h2 class="t-title-m" style={{ margin: 0 }}>Delete "{confirmDelete.name}"?</h2>
+          <div class="t-body-s muted">It's only saved on this device, so it can't be recovered.</div>
+          <div class="dialog-actions">
+            <button class="text-btn press muted" onClick={() => setConfirmDelete(null)}>Cancel</button>
+            <button class="text-btn press" style={{ color: 'var(--rose)', fontWeight: 600 }} onClick={() => { s.deletePlaylist(confirmDelete.id); setConfirmDelete(null); setOpenId(null); }}>Delete</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+/** Small dialog asking for a playlist name. */
+export function NameDialog({ title, initial, confirm, onClose, onConfirm }: {
+  title: string; initial: string; confirm: string; onClose: () => void; onConfirm: (name: string) => void;
+}) {
+  const [value, setValue] = useState(initial);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus(); inputRef.current?.select(); }, []);
+  const ok = () => { if (value.trim()) onConfirm(value); };
+  return (
+    <Dialog onClose={onClose} label={title}>
+      <h2 class="t-title-m" style={{ margin: 0 }}>{title}</h2>
+      <input
+        ref={inputRef}
+        class="input"
+        style={{ borderRadius: 14, padding: 14 }}
+        placeholder="Playlist name"
+        value={value}
+        maxLength={MAX_NAME_LENGTH}
+        enterkeyhint="done"
+        onInput={(e) => setValue(e.currentTarget.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') ok(); }}
+      />
+      <div class="dialog-actions">
+        <button class="text-btn press muted" onClick={onClose}>Cancel</button>
+        <button class="text-btn press" style={{ color: 'var(--mint)', fontWeight: 600 }} disabled={!value.trim()} onClick={ok}>{confirm}</button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** "Save queue as playlist" from Up Next. */
+export function SaveQueueDialog({ onClose }: { onClose: () => void }) {
+  const code = s.roomCode.value;
+  const date = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return (
+    <NameDialog
+      title="Save queue as playlist"
+      initial={`Room ${code} · ${date}`}
+      confirm="Save"
+      onClose={onClose}
+      onConfirm={(name) => { if (s.saveQueueAsPlaylist(name)) onClose(); }}
+    />
+  );
+}

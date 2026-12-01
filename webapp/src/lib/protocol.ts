@@ -56,6 +56,7 @@ export type ClientMessage =
   | { type: 'CLOCK_REPORT'; rttMs: number }
   | { type: 'CMD_SEEKING'; isSeeking: boolean }
   | { type: 'CMD_ADD_TRACK'; baseStateVersion: number; playNow: boolean; track: TrackInput; insertIndex?: number }
+  | { type: 'CMD_ADD_TRACKS'; tracks: TrackInput[]; position: 'end' | 'next'; label: string }
   | { type: 'CMD_SELECT_TRACK' | 'CMD_REMOVE_TRACK' | 'CMD_TRACK_ENDED'; baseStateVersion: number; queueItemId: string }
   | { type: 'CMD_MOVE_TRACK'; baseStateVersion: number; queueItemId: string; toIndex: number }
   | { type: 'CMD_CLIENT_READY'; queueItemId: string }

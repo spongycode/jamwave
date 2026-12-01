@@ -1,6 +1,7 @@
 // App-wide state and actions: the web counterpart of android playback/JamWaveCoordinator.kt.
 import { computed, signal } from '@preact/signals';
-import { fetchSuggestions, getCachedSearch, searchTracks, type SearchFilter } from './lib/api';
+import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchTracks, type SearchFilter } from './lib/api';
+import { MAX_IMPORT_TRACKS, PlaylistStore, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
 import { DEFAULT_SERVER_URL, generateRoomCode, normalizeHttpBaseUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
 import { currentTrack, type RoomState, type Track, type TrackInput } from './lib/protocol';
@@ -50,6 +51,10 @@ export const seekingNotice = signal<string | null>(null);
 
 export const searchQuery = signal('');
 export const searchFilter = signal<SearchFilter>('songs');
+/** The search overlay's tab: a search filter, or the saved-playlists list. */
+export const searchTab = signal<SearchFilter | 'playlists'>('songs');
+/** A playlist link pasted into search: its preview, while loading, or why it failed. */
+export const playlistPreview = signal<{ link: PlaylistLink; data: PlaylistData | null; error: string | null } | null>(null);
 export const isSearching = signal(false);
 export const searchError = signal<string | null>(null);
 export const searchResults = signal<TrackInput[]>([]);
@@ -210,6 +215,7 @@ function resetRoom(): void {
   save(KEY.room, null);
   searchQuery.value = '';
   searchResults.value = [];
+  playlistPreview.value = null;
   lyrics.value = null;
   lyricsItemId.value = null;
   needsAudioTap.value = false;
@@ -379,6 +385,14 @@ export function searchSongs(query: string, immediate = false): void {
   searchQuery.value = query;
   searchError.value = null;
   clearTimeout(searchTimer);
+  const link = parsePlaylistLink(q);
+  if (link) {
+    searchAbort?.abort();
+    isSearching.value = false;
+    loadPlaylistPreview(link);
+    return;
+  }
+  if (playlistPreview.value) { playlistAbort?.abort(); playlistPreview.value = null; }
   if (q.length < 2) {
     searchAbort?.abort();
     lastSearched = null;
@@ -413,6 +427,76 @@ export function searchSongs(query: string, immediate = false): void {
     }
   };
   if (immediate) void run(); else searchTimer = setTimeout(run, 450);
+}
+
+// ---------- playlists ----------
+const playlistStore = new PlaylistStore((() => { try { return localStorage; } catch { return null; } })());
+export const savedPlaylists = signal<SavedPlaylist[]>(playlistStore.list());
+let playlistAbort: AbortController | null = null;
+
+function loadPlaylistPreview(link: PlaylistLink): void {
+  const cur = playlistPreview.value;
+  if (cur && cur.link.listId === link.listId && cur.link.videoId === link.videoId && (cur.data || !cur.error)) return;
+  playlistAbort?.abort();
+  const ctrl = new AbortController();
+  playlistAbort = ctrl;
+  playlistPreview.value = { link, data: null, error: null };
+  fetchPlaylist(link.listId, link.videoId, ctrl.signal)
+    .then((data) => { if (!ctrl.signal.aborted) playlistPreview.value = { link, data, error: null }; })
+    .catch((err) => {
+      if (ctrl.signal.aborted) return;
+      playlistPreview.value = { link, data: null, error: err instanceof Error ? err.message : "Couldn't load this playlist" };
+    });
+}
+
+export type AddMode = 'all' | 'shuffle' | 'next';
+
+/** Sends a whole playlist as one CMD_ADD_TRACKS, so it lands as a single action for everyone. */
+export function addPlaylistToRoom(tracks: TrackInput[], label: string, mode: AddMode): void {
+  if (!tracks.length) return;
+  const ordered = (mode === 'shuffle' ? shuffled(tracks) : tracks).slice(0, MAX_IMPORT_TRACKS);
+  socket.send({
+    type: 'CMD_ADD_TRACKS',
+    position: mode === 'next' ? 'next' : 'end',
+    label: label.slice(0, 80),
+    tracks: ordered.map(({ videoId, title, artist, durationMs: d, thumbnailUrl }) => ({ videoId, title, artist, durationMs: d, thumbnailUrl })),
+  });
+}
+
+function refreshPlaylists(): void {
+  savedPlaylists.value = playlistStore.list();
+}
+
+/** Saves a playlist (a pasted one updates in place if already saved). Returns false on failure. */
+export function savePlaylist(name: string, tracks: TrackInput[], link: PlaylistLink | null = null): boolean {
+  try {
+    const p = playlistStore.save(name, tracks, link ? playlistSourceUrl(link) : null);
+    refreshPlaylists();
+    showToast(`Saved "${p.name}" (${p.tracks.length} tracks)`);
+    return true;
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Could not save the playlist');
+    return false;
+  }
+}
+
+export function isPlaylistSaved(link: PlaylistLink): boolean {
+  const url = playlistSourceUrl(link);
+  return savedPlaylists.value.some((p) => p.sourceUrl === url);
+}
+
+export function renamePlaylist(id: string, name: string): void {
+  try { playlistStore.rename(id, name); refreshPlaylists(); } catch (err) { showToast(err instanceof Error ? err.message : 'Could not rename'); }
+}
+
+export function deletePlaylist(id: string): void {
+  try { playlistStore.remove(id); refreshPlaylists(); } catch (err) { showToast(err instanceof Error ? err.message : 'Could not delete'); }
+}
+
+export function saveQueueAsPlaylist(name: string): boolean {
+  const q = room.value?.queue ?? [];
+  if (!q.length) return false;
+  return savePlaylist(name, q);
 }
 
 // ---------- suggestions (server-held; this client tops them up like Android does) ----------

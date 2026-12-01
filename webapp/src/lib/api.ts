@@ -1,5 +1,6 @@
 // Search + Mix suggestions from the same-origin Pages Function (/api/*), with a small LRU cache.
 import type { TrackInput } from './protocol';
+import type { PlaylistData } from './playlists';
 
 export type SearchFilter = 'songs' | 'videos';
 
@@ -49,4 +50,15 @@ export async function fetchSuggestions(videoId: string, exclude: Set<string>, si
     put(key, tracks);
   }
   return tracks.filter((t) => t.videoId !== videoId && !exclude.has(t.videoId));
+}
+
+/** A YouTube playlist, album or mix, read anonymously by the Pages Function (first 200 tracks). */
+export async function fetchPlaylist(listId: string, videoId: string | undefined, signal?: AbortSignal): Promise<PlaylistData> {
+  const qs = videoId ? `?v=${encodeURIComponent(videoId)}` : '';
+  const res = await fetch(`/api/playlist/${encodeURIComponent(listId)}${qs}`, { signal });
+  let body: { playlist?: PlaylistData; error?: string } = {};
+  try { body = await res.json(); } catch { /* non-JSON error page */ }
+  if (res.status === 404) throw new Error("Couldn't open this playlist. Private playlists can't be imported; set it to unlisted and try again.");
+  if (!res.ok || !body.playlist) throw new Error("Couldn't load this playlist from YouTube, try again");
+  return body.playlist;
 }

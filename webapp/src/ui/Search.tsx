@@ -3,6 +3,7 @@ import * as s from '../store';
 import type { TrackInput } from '../lib/protocol';
 import { Icon } from './icons';
 import { Thumb, formatDuration, useEscape } from './common';
+import { PastedPlaylist, SavedPlaylists } from './Playlists';
 
 export function SearchPill({ onOpen }: { onOpen: () => void }) {
   const q = s.searchQuery.value;
@@ -18,7 +19,8 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [queued, setQueued] = useState<Set<string>>(new Set());
   const query = s.searchQuery.value;
-  const filter = s.searchFilter.value;
+  const tab = s.searchTab.value;
+  const preview = s.playlistPreview.value;
   const results = s.searchResults.value;
   const searching = s.isSearching.value;
   const error = s.searchError.value;
@@ -34,8 +36,16 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  const finish = () => {
+    s.searchSongs('', true);
+    inputRef.current?.blur();
+    onClose();
+  };
+
   let body;
-  if (query.trim().length < 2) body = <div class="lyrics-center t-body-s">Type at least 2 characters to search</div>;
+  if (preview) body = <PastedPlaylist onDone={finish} />;
+  else if (tab === 'playlists') body = <SavedPlaylists filter={query} onDone={finish} />;
+  else if (query.trim().length < 2) body = <div class="lyrics-center t-body-s">Type at least 2 characters to search, or paste a YouTube playlist link</div>;
   else if (error) body = <div class="t-body-s" style={{ color: 'var(--rose)', paddingTop: 8 }} role="alert">{error}</div>;
   else if (!results.length && searching) body = <div class="lyrics-center"><span class="spinner" style={{ width: 40, height: 40, borderWidth: 2.5, color: 'var(--accent)' }} /></div>;
   else if (!results.length) body = <div class="lyrics-center t-body-s">Searching or no matches yet</div>;
@@ -70,7 +80,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
             <input
               ref={inputRef}
               type="search"
-              placeholder="Search any song, artist..."
+              placeholder={tab === 'playlists' ? 'Filter playlists, or paste a link' : 'Search songs, or paste a playlist link'}
               value={query}
               enterkeyhint="search"
               autocomplete="off"
@@ -85,15 +95,19 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
         </div>
         <div class="filters">
           <div style={{ display: 'flex', gap: 8 }} role="tablist">
-            {(['songs', 'videos'] as const).map((f) => (
-              <button key={f} role="tab" aria-selected={filter === f} class={`pill tab press ${filter === f ? 'on' : ''}`} onClick={() => s.setSearchFilter(f)}>
-                {f === 'songs' ? 'Songs' : 'Videos'}
-              </button>
-            ))}
+            {(['songs', 'videos', 'playlists'] as const).map((f) => {
+              const on = !preview && tab === f;
+              return (
+                <button key={f} role="tab" aria-selected={on} class={`pill tab press ${on ? 'on' : ''}`}
+                  onClick={() => { s.searchTab.value = f; if (f !== 'playlists') s.setSearchFilter(f); if (preview) s.searchSongs('', true); }}>
+                  {f === 'songs' ? 'Songs' : f === 'videos' ? 'Videos' : 'Playlists'}
+                </button>
+              );
+            })}
           </div>
-          <span class="t-label-s muted">{filter === 'songs' ? 'Official audio tracks' : 'Music videos & mixes'}</span>
+          <span class="t-label-s muted filters-hint">{preview ? 'Playlist link' : tab === 'songs' ? 'Official audio tracks' : tab === 'videos' ? 'Music videos & mixes' : 'Saved on this device'}</span>
         </div>
-        {searching && <div class="progress" />}
+        {(searching || (preview && !preview.data && !preview.error)) && <div class="progress" />}
         <div class="results">{body}</div>
         {t && (
           <div class="mini press" role="button" tabIndex={0} onClick={onClose} onKeyDown={(e) => { if (e.key === 'Enter') onClose(); }}>

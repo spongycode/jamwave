@@ -5,6 +5,7 @@ Listen to music with friends in sync, wherever they are. Create a room, share th
 - **Android app**: background playback, lock-screen controls, fine-grained sync by nudging playback speed.
 - **Web player** ([jamwave.pages.dev/app](https://jamwave.pages.dev/app/)): no install; joins the same rooms through the YouTube embedded player.
 - Shared queue with drag-to-reorder and swipe-to-delete (with undo), autoplay suggestions, synced lyrics, invite links.
+- Import YouTube / YouTube Music playlists by pasting a link, and keep your own playlists on the device. No accounts anywhere.
 
 Typical sync between listeners is under 100 ms, including a slow phone on a 0.8 Mb/s connection.
 

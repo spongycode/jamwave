@@ -208,6 +208,55 @@ class RoomState:
         self.last_action_by = added_by
         return track
 
+    def add_tracks(
+        self,
+        tracks: list[dict[str, Any]],
+        *,
+        added_by: str,
+        position: str = "end",
+        label: str = "",
+        now_ms: int | None = None,
+    ) -> list[Track]:
+        """Adds several tracks as one action (playlist import): one version bump, one toast.
+
+        position "end" appends; "next" inserts right after the current track. If nothing is
+        playing yet, the first added track starts.
+        """
+        now = monotonic_server_ms() if now_ms is None else now_ms
+        new_tracks = [
+            Track(
+                queue_item_id=str(uuid.uuid4()),
+                video_id=t["video_id"],
+                title=t["title"],
+                artist=t.get("artist") or "Unknown",
+                duration_ms=max(0, int(t.get("duration_ms") or 0)),
+                thumbnail_url=t.get("thumbnail_url") or "",
+                added_by=added_by,
+            )
+            for t in tracks
+        ]
+        if not new_tracks:
+            return []
+        if position == "next" and 0 <= self.track_index < len(self.queue):
+            start_idx = self.track_index + 1
+        else:
+            start_idx = len(self.queue)
+        self.queue[start_idx:start_idx] = new_tracks
+        for t in new_tracks:
+            self._record_recent(t.video_id)
+            self._drop_suggestion_by_video_id(t.video_id)
+
+        count = len(new_tracks)
+        what = f"{label} ({count} tracks)" if label else (new_tracks[0].title if count == 1 else f"{count} tracks")
+        if self.track_index == -1 or self.status == "IDLE":
+            self._enter_buffering(start_idx, now)
+            self.last_action_label = f"playing {what}"
+        else:
+            self.state_version += 1
+            self.last_action_label = f"added {what}"
+        self.last_action_by = added_by
+        return new_tracks
+
     def set_autoplay(self, enabled: bool, actor_name: str) -> bool:
         if self.autoplay == enabled:
             return False

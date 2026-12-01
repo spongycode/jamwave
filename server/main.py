@@ -48,6 +48,7 @@ MAX_SOCKETS_PER_IP = _env_int("JAMWAVE_MAX_SOCKETS_PER_IP", 20)
 MAX_ROOM_CREATES_PER_IP = _env_int("JAMWAVE_MAX_ROOM_CREATES_PER_IP", 20)
 ROOM_CREATE_WINDOW_SECONDS = 600.0
 MAX_QUEUE_LENGTH = _env_int("JAMWAVE_MAX_QUEUE_LENGTH", 500)
+MAX_TRACKS_PER_ADD = 200  # one CMD_ADD_TRACKS (playlist import)
 MAX_MESSAGE_BYTES = 64 * 1024
 # Per-socket token bucket: clock-sync bursts are 6 pings, so a burst of 60 is generous.
 MESSAGE_BURST = 60
@@ -326,6 +327,35 @@ class RoomHub:
                 insert_index=insert_idx,
                 now_ms=now_ms,
             )
+            return True
+
+        if msg_type == "CMD_ADD_TRACKS":
+            raw = msg.get("tracks")
+            if not isinstance(raw, list):
+                return False
+            room_left = MAX_QUEUE_LENGTH - len(room.queue)
+            cleaned: list[dict[str, Any]] = []
+            for t in raw[: min(MAX_TRACKS_PER_ADD, max(0, room_left))]:
+                if not isinstance(t, dict):
+                    continue
+                video_id = str(t.get("videoId") or "").strip()
+                title = str(t.get("title") or "").strip()
+                if not video_id or not title:
+                    continue
+                cleaned.append(
+                    {
+                        "video_id": video_id[:32],
+                        "title": title[:200],
+                        "artist": str(t.get("artist") or "Unknown")[:200],
+                        "duration_ms": int(t.get("durationMs") or 0),
+                        "thumbnail_url": str(t.get("thumbnailUrl") or "")[:500],
+                    }
+                )
+            if not cleaned:
+                return False
+            position = "next" if msg.get("position") == "next" else "end"
+            label = str(msg.get("label") or "").strip()[:80]
+            room.add_tracks(cleaned, added_by=actor_name, position=position, label=label, now_ms=now_ms)
             return True
 
         if msg_type == "CMD_SELECT_TRACK":

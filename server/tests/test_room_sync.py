@@ -498,3 +498,37 @@ def test_token_bucket_refills() -> None:
     assert bucket.take() and bucket.take()
     bucket.updated -= 0.01  # 10 ms at 1000/s refills the bucket
     assert bucket.take()
+
+
+def _bulk(n: int, prefix: str = "p") -> list[dict]:
+    return [{"video_id": f"{prefix}{i}", "title": f"Song {i}", "artist": "X", "duration_ms": 200_000} for i in range(n)]
+
+
+def test_add_tracks_appends_or_inserts_next_as_one_action() -> None:
+    room = RoomState(room_code="PLAY01")
+    room.add_member("c1", "Alex", now_ms=1000)
+    # Empty room: the first imported track starts.
+    room.add_tracks(_bulk(3), added_by="Alex", label="Road Trip", now_ms=1100)
+    assert [t.video_id for t in room.queue] == ["p0", "p1", "p2"]
+    assert room.track_index == 0 and room.status == "BUFFERING"
+    assert room.last_action_label == "playing Road Trip (3 tracks)"
+    version = room.state_version
+    # "next" lands right after the current track, in order, with a single version bump.
+    room.add_tracks(_bulk(2, "n"), added_by="Sam", position="next", label="Chill", now_ms=1200)
+    assert [t.video_id for t in room.queue] == ["p0", "n0", "n1", "p1", "p2"]
+    assert room.track_index == 0
+    assert room.state_version == version + 1
+    assert room.last_action_by == "Sam" and room.last_action_label == "added Chill (2 tracks)"
+
+
+def test_websocket_add_tracks_caps_and_validates() -> None:
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/BULK01?clientId=b1&name=Bo&create=true") as ws:
+            ws.receive_json()
+            tracks = [{"videoId": f"v{i}", "title": f"T{i}"} for i in range(250)] + [{"videoId": "", "title": "bad"}]
+            ws.send_json({"type": "CMD_ADD_TRACKS", "tracks": tracks, "label": "Big"})
+            state = ws.receive_json()
+            while state.get("type") != "ROOM_STATE" or not state.get("queue"):
+                state = ws.receive_json()
+            assert len(state["queue"]) == server_main.MAX_TRACKS_PER_ADD
+            assert state["lastActionLabel"] == f"playing Big ({server_main.MAX_TRACKS_PER_ADD} tracks)"
