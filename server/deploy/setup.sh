@@ -48,7 +48,7 @@ fi
 
 step "Copying the server to $APP_DIR"
 mkdir -p "$APP_DIR/tests"
-cp "$REPO_SERVER"/main.py "$REPO_SERVER"/sync_core.py "$REPO_SERVER"/bots.py "$REPO_SERVER"/requirements.txt "$APP_DIR/"
+cp "$REPO_SERVER"/main.py "$REPO_SERVER"/sync_core.py "$REPO_SERVER"/analytics.py "$REPO_SERVER"/stats.py "$REPO_SERVER"/bots.py "$REPO_SERVER"/requirements.txt "$APP_DIR/"
 cp "$REPO_SERVER"/tests/*.py "$APP_DIR/tests/"
 
 step "Python environment in $VENV"

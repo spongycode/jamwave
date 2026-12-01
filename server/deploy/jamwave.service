@@ -6,6 +6,8 @@ After=network.target
 Type=simple
 User=ubuntu
 WorkingDirectory=/home/ubuntu/jamwave-server
+# Anonymous usage events (analytics.py); summarize with stats.py. Remove to turn logging off.
+Environment=JAMWAVE_EVENTS_DIR=/home/ubuntu/jamwave-events
 # Bound to localhost: a reverse proxy (Caddy) terminates TLS on :443 and proxies here, so port
 # 8000 needs no public ingress rule. --proxy-headers makes the per-IP limits see the real client
 # address. --ws-max-size caps WebSocket frames before they are buffered (the app limit is 64 KB).

@@ -22,7 +22,7 @@ fi
 (cd "$SERVER" && "${RUN_TESTS[@]}") || { echo "Local tests failed. Aborting." >&2; exit 1; }
 
 echo "==> Copying to $VM"
-"${SCP[@]}" "$SERVER"/main.py "$SERVER"/sync_core.py "$SERVER"/bots.py "$SERVER"/requirements.txt "$VM:jamwave-server/"
+"${SCP[@]}" "$SERVER"/main.py "$SERVER"/sync_core.py "$SERVER"/analytics.py "$SERVER"/stats.py "$SERVER"/bots.py "$SERVER"/requirements.txt "$VM:jamwave-server/"
 "${SCP[@]}" "$SERVER"/tests/*.py "$VM:jamwave-server/tests/"
 "${SCP[@]}" "$SERVER"/deploy/jamwave.service "$SERVER"/deploy/jamwave-bots.service "$VM:/tmp/"
 

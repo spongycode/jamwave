@@ -559,3 +559,63 @@ def test_removing_the_playing_last_track_stops_instead_of_replaying() -> None:
     assert room.remove_track(last.queue_item_id, 0, "A", now_ms=20) is True  # stale version is fine
     assert room.status == "PAUSED" and room.track_index == 0
     assert room.anchor_position_ms == room.queue[0].duration_ms
+
+
+def test_usage_events_are_anonymous_and_summarize(monkeypatch, tmp_path) -> None:
+    import json as _json
+    import time as _time
+
+    import analytics
+    import stats
+
+    log = analytics.EventLog(str(tmp_path))
+    monkeypatch.setattr(server_main, "events", log)
+    monkeypatch.setattr(server_main, "EMPTY_ROOM_TTL_SECONDS", 0.1)
+    server_main.hub.room_creates.clear()
+    web_ua = {"user-agent": "Mozilla/5.0 (iPhone) Safari"}
+    android_ua = {"user-agent": "okhttp/4.12.0"}
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/EVT01?clientId=webdev&name=Secret%20Name&create=true", headers=web_ua) as a:
+            a.receive_json()
+            with client.websocket_connect("/ws/EVT01?clientId=phone7&name=Other", headers=android_ua) as b:
+                b.receive_json()
+                a.receive_json()
+                b.send_json({"type": "CMD_ADD_TRACKS", "tracks": [{"videoId": "v1", "title": "Hidden Song"}, {"videoId": "v2", "title": "T2"}]})
+                b.receive_json()
+            with client.websocket_connect("/ws/EVT01?clientId=bot-x&name=bot") as c:
+                c.receive_json()
+        with client.websocket_connect("/ws/NOPE1?clientId=z&name=Z") as d:
+            d.receive_json()
+        deadline = _time.monotonic() + 3.0
+        while "EVT01" in server_main.hub.rooms and _time.monotonic() < deadline:
+            _time.sleep(0.05)
+
+    text = "".join(p.read_text() for p in tmp_path.glob("events-*.jsonl"))
+    for private in ("EVT01", "webdev", "phone7", "Secret", "Hidden Song", "testclient", "127.0.0.1"):
+        assert private not in text
+    evs = [_json.loads(line) for line in text.splitlines()]
+    kinds = {e["kind"] for e in evs if e["ev"] == "join"}
+    assert kinds == {"web", "android", "bot"}
+    assert any(e["ev"] == "cmd" and e["cmd"] == "add_tracks" and e["tracks"] == 2 for e in evs)
+    assert any(e["ev"] == "rejected" and e["reason"] == "room_not_found" for e in evs)
+    closed = [e for e in evs if e["ev"] == "room_closed"]
+    assert closed and closed[0]["human_peak"] == 2
+
+    rows = stats.summarize(evs, bots=False, bucket=10, seen=stats.first_seen(tmp_path))
+    assert len(rows) == 1
+    row = rows[0]
+    assert (row["devices"], row["web"], row["android"], row["new"]) == (2, 1, 1, 2)
+    assert (row["rooms"], row["together"], row["tracks"], row["playlists"]) == (1, 1, 2, 1)
+    assert row["peak"] == 2
+
+
+def test_usage_events_off_without_a_directory(tmp_path) -> None:
+    import analytics
+
+    log = analytics.EventLog(None)
+    log.room_created("ABC")
+    log.joined("ABC", "c", "web", 1, 1)
+    assert not log.enabled
+    assert analytics.client_kind("bot-a", "Mozilla") == "bot"
+    assert analytics.client_kind("x", "okhttp/4") == "android"
+    assert analytics.client_kind("x", "Mozilla/5.0") == "web"

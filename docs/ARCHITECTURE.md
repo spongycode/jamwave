@@ -29,6 +29,8 @@ Android and web clients speak the same JSON protocol and share rooms.
 
 `main.py` is the FastAPI WebSocket hub.
 
+`analytics.py` writes anonymous usage events (joins, leaves, commands, rejections) as daily JSON-lines files when `JAMWAVE_EVENTS_DIR` is set; it is off by default. The device type (web, Android, bot) comes from the WebSocket User-Agent; room codes and device ids are stored only as salted hashes, and no IPs, names or titles are written. `stats.py` turns the files into daily or hourly tables.
+
 **WebSocket** `GET /ws/{roomCode}?clientId=&name=&create=true|false`
 - Clock: `PING {t1}` -> `PONG {t1, t2, t3}`; clients report their best RTT with `CLOCK_REPORT`.
 - Queue: `CMD_ADD_TRACK`, `CMD_ADD_TRACKS` (a whole playlist as one action: `tracks`, `position` `end`|`next`, `label`; max 200), `CMD_SELECT_TRACK`, `CMD_REMOVE_TRACK`, `CMD_MOVE_TRACK`, `CMD_SET_SUGGESTIONS`, `CMD_DISMISS_SUGGESTION`, `CMD_SET_AUTOPLAY`.

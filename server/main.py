@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from analytics import EventLog, client_kind
 from sync_core import RoomState, clean_track_input, monotonic_server_ms
 
 BARRIER_TIMEOUT_SECONDS = 5.0
@@ -56,6 +57,9 @@ MAX_MESSAGE_BYTES = 64 * 1024
 MESSAGE_BURST = 60
 MESSAGE_REFILL_PER_SECOND = 20.0
 CLOSE_LIMITED = 4429
+
+# Anonymous usage events (see analytics.py). Off unless JAMWAVE_EVENTS_DIR is set.
+events = EventLog(os.environ.get("JAMWAVE_EVENTS_DIR"), _env_int("JAMWAVE_EVENTS_KEEP_DAYS", 90))
 
 
 def normalize_room_code(raw: str) -> str:
@@ -156,6 +160,7 @@ class RoomHub:
         *,
         create: bool = False,
         ip: str = "",
+        kind: str = "other",
     ) -> RoomState | None:
         await ws.accept()
         code = room_code  # already normalized by room_websocket
@@ -186,19 +191,24 @@ class RoomHub:
                     },
                 )
                 await ws.close(code=4404, reason="Room not found")
+                events.rejected("room_not_found")
                 return None
             if len(self.rooms) >= MAX_ROOMS:
                 await self.reject(ws, "SERVER_FULL", "The server is full right now, try again later")
+                events.rejected("server_full")
                 return None
             if not self._creates_allowed(ip):
                 await self.reject(ws, "RATE_LIMITED", "Too many new rooms from this network, try again in a few minutes")
+                events.rejected("too_many_rooms")
                 return None
             room = RoomState(room_code=code)
             self.rooms[code] = room
+            events.room_created(code)
 
         room_sockets = self.sockets.setdefault(code, {})
         if client_id not in room_sockets and len(room.members) >= MAX_MEMBERS_PER_ROOM:
             await self.reject(ws, "ROOM_FULL", f"Room {code} is full")
+            events.rejected("room_full")
             return None
 
         # Replace any stale socket for the same clientId on reconnect.
@@ -211,6 +221,8 @@ class RoomHub:
 
         room_sockets[client_id] = ws
         room.add_member(client_id=client_id, name=name)
+        humans = sum(1 for cid in room_sockets if not cid.startswith("bot-"))
+        events.joined(code, client_id, kind, len(room.members), humans)
         self._reschedule_barrier_if_buffering(code, room)
         await self.broadcast_state(code)
         return room
@@ -227,6 +239,7 @@ class RoomHub:
 
         room_sockets.pop(client_id, None)
         room.remove_member(client_id)
+        events.left(code, client_id, len(room.members))
         if room.members:
             self._reschedule_barrier_if_buffering(code, room)
             await self.broadcast_state(code)
@@ -305,8 +318,11 @@ class RoomHub:
             return
 
         prev_ready = member.ready_for_item_id
+        queue_before = len(room.queue)
         changed = self._apply_room_command(room, client_id, member.name, msg, t2)
         if changed:
+            if msg_type not in ("CMD_CLIENT_READY", "CMD_TRACK_ENDED"):
+                events.command(code, client_id, str(msg_type), tracks=max(0, len(room.queue) - queue_before))
             if msg_type not in ("CMD_CLIENT_READY", "CMD_TRACK_ENDED"):
                 room.last_action_client_id = client_id
             else:
@@ -448,6 +464,7 @@ class RoomHub:
             if room is not None and not room.members:
                 self.rooms.pop(code, None)
                 self.sockets.pop(code, None)
+                events.room_closed(code)
         except asyncio.CancelledError:
             return
         finally:
@@ -494,6 +511,7 @@ hub = RoomHub()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    events.server_started()
     yield
     await hub.shutdown()
 
@@ -589,9 +607,11 @@ async def room_websocket(
     if not hub.acquire_ip(ip):
         await websocket.accept()
         await hub.reject(websocket, "RATE_LIMITED", "Too many connections from this network")
+        events.rejected("too_many_sockets")
         return
+    kind = client_kind(clientId, websocket.headers.get("user-agent", ""))
     try:
-        room = await hub.connect(room_code, clientId, name.strip(), websocket, create=create, ip=ip)
+        room = await hub.connect(room_code, clientId, name.strip(), websocket, create=create, ip=ip, kind=kind)
         if room is None:
             return
         bucket = TokenBucket(MESSAGE_BURST, MESSAGE_REFILL_PER_SECOND)

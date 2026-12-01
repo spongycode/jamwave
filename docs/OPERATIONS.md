@@ -33,6 +33,16 @@ JAMWAVE_SSH_KEY=<path to VM key> JAMWAVE_VM_HOST=ubuntu@<vm-ip> server/deploy/de
 
 **Health:** `curl https://140-238-245-51.sslip.io/health` and `https://jamwave.pages.dev/version.json`.
 
+**Usage stats:** the server writes anonymous events to `~/jamwave-events/` (one JSON line per join, leave, command or rejection; daily files kept 90 days). No IPs, names or song titles; room codes and device ids are salted hashes. Summaries on the VM:
+
+```bash
+~/venv/bin/python ~/jamwave-server/stats.py            # last 14 days, room bots left out
+~/venv/bin/python ~/jamwave-server/stats.py --today    # hour by hour (UTC), handy on launch day
+~/venv/bin/python ~/jamwave-server/stats.py --days 60 --github   # plus APK downloads per release
+```
+
+Logging is on because [`jamwave.service`](../server/deploy/jamwave.service) sets `JAMWAVE_EVENTS_DIR`; remove that line to turn it off. Website visits (pages, countries, referrers) come from Cloudflare Web Analytics on the `jamwave` Pages project (Workers & Pages → jamwave → Metrics), which uses no cookies.
+
 ## Secrets and access (where they live, never their values)
 
 | What | Where | Used for |
