@@ -1,7 +1,10 @@
 package com.spongycode.jamwave.data
 
+import com.spongycode.jamwave.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import okhttp3.Request
 import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.MediaFormat
 import org.schabi.newpipe.extractor.NewPipe
@@ -23,6 +26,18 @@ enum class SearchFilter(val label: String) {
     SONGS("Songs"),
     VIDEOS("Videos"),
 }
+
+@Serializable
+private data class WebPlaylistResponse(val playlist: WebPlaylist? = null)
+
+@Serializable
+private data class WebPlaylist(
+    val title: String = "",
+    val author: String = "",
+    val thumbnailUrl: String = "",
+    val truncated: Boolean = false,
+    val tracks: List<TrackDto> = emptyList(),
+)
 
 /** A playlist fetched from YouTube for previewing / importing into a room. */
 data class ImportedPlaylist(
@@ -166,6 +181,12 @@ object YouTubeAudioRepository {
         init()
         playlistCache.get(link.fetchUrl)?.let { return@withContext it }
 
+        // NewPipe can only open a mix around a seed video. Mixes without one (artist mixes like
+        // RDEM..., or a bare RD id) come from the web player's playlist API instead.
+        if (link.playlistId.startsWith("RD") && !link.fetchUrl.contains("v=")) {
+            return@withContext fetchMixFromWebApi(link).also { playlistCache.put(link.fetchUrl, it) }
+        }
+
         val youtube = ServiceList.YouTube
         val info = PlaylistInfo.getInfo(youtube, link.fetchUrl)
         val tracks = ArrayList<TrackDto>(MAX_PLAYLIST_TRACKS)
@@ -197,6 +218,30 @@ object YouTubeAudioRepository {
         )
         playlistCache.put(link.fetchUrl, playlist)
         playlist
+    }
+
+    private fun fetchMixFromWebApi(link: PlaylistLink): ImportedPlaylist {
+        val url = "${BuildConfig.DEFAULT_WEB_URL.trimEnd('/')}/api/playlist/${link.playlistId}"
+        val request = Request.Builder().url(url).get().build()
+        val body = OkHttpDownloader.sharedHttpClient.newCall(request).execute().use { res ->
+            if (!res.isSuccessful) throw IllegalStateException("Playlist API returned HTTP ${res.code}")
+            res.body?.string().orEmpty()
+        }
+        val web = protocolJson.decodeFromString(WebPlaylistResponse.serializer(), body).playlist
+            ?: throw IllegalStateException("Playlist API returned no playlist")
+        val tracks = web.tracks
+            .filter { it.videoId.isNotBlank() && it.title.isNotBlank() }
+            .take(MAX_PLAYLIST_TRACKS)
+        if (tracks.isEmpty()) throw IllegalStateException("Mix has no playable tracks")
+        return ImportedPlaylist(
+            playlistId = link.playlistId,
+            title = web.title.ifBlank { "YouTube Mix" },
+            uploader = web.author,
+            thumbnailUrl = web.thumbnailUrl.ifBlank { tracks.first().thumbnailUrl },
+            tracks = tracks,
+            truncated = web.truncated,
+            sourceUrl = PlaylistLinkParser.canonicalUrl(link.playlistId),
+        )
     }
 
     /** Appends playable items; returns true once the cap is hit with items left over. */

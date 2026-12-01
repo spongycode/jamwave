@@ -3,7 +3,7 @@
 //   GET /api/search?q=...&filter=songs|videos  -> { tracks: TrackDto[] }
 //   GET /api/suggestions/:videoId               -> { tracks: TrackDto[] }
 //   GET /api/playlist/:listId[?v=videoId]       -> { playlist: { id, title, author, thumbnailUrl, total, truncated, tracks } }
-import { Innertube, Log } from 'youtubei.js/cf-worker';
+import { Innertube, Log, YTNodes } from 'youtubei.js/cf-worker';
 
 Log.setLevel(Log.Level.NONE);
 
@@ -110,12 +110,25 @@ function fromPlaylistVideo(v) {
 
 async function playlist(listId, seedVideoId) {
   const yt = await getYt();
-  // Mixes (RD...) aren't real playlists; build them from the seed video's Up Next instead.
+  // Mixes (RD...: song radios, artist mixes like RDEM..., album radios RDCLAK...) aren't browsable
+  // playlists ("This playlist type is unviewable"). YouTube Music's Up Next for the list returns
+  // its tracks, with or without a seed video.
   if (listId.startsWith('RD')) {
     const seed = seedVideoId || (listId.length === 13 ? listId.slice(2) : '');
-    if (!seed) throw new Error('mix without a seed video');
-    const tracks = (await suggestions(seed)).slice(0, PLAYLIST_MAX_TRACKS);
-    return { id: listId, title: 'YouTube Mix', author: 'YouTube', thumbnailUrl: tracks[0]?.thumbnailUrl ?? '', total: tracks.length, truncated: false, tracks };
+    const r = await yt.actions.execute('/next', { playlistId: listId, ...(seed ? { videoId: seed } : {}), client: 'YTMUSIC', parse: true });
+    const seen = new Set();
+    const tracks = (r.contents_memo?.getType(YTNodes.PlaylistPanelVideo) ?? [])
+      .map(fromMusicItem)
+      .filter((t) => t && !seen.has(t.videoId) && seen.add(t.videoId))
+      .slice(0, PLAYLIST_MAX_TRACKS);
+    if (!tracks.length) {
+      const e = new Error('empty mix');
+      e.status = 404;
+      throw e;
+    }
+    const artist = tracks[0].artist.split(/,| & /)[0].trim();
+    const title = listId.startsWith('RDEM') && artist ? `${artist} Mix` : listId.startsWith('RDCLAK') ? 'Album radio' : 'YouTube Mix';
+    return { id: listId, title, author: 'YouTube', thumbnailUrl: tracks[0].thumbnailUrl, total: tracks.length, truncated: false, tracks };
   }
   let page;
   try {
