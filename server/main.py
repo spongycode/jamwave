@@ -546,23 +546,32 @@ async def check_room(room_code: str, request: Request) -> dict[str, Any] | JSONR
     }
 
 
+def _is_file(path: Path) -> bool:
+    """is_file() that treats an unreadable path (e.g. another user's home) as missing."""
+    try:
+        return path.is_file()
+    except OSError:
+        return False
+
+
 def _read_version_manifest() -> dict[str, Any]:
     manifest_path = RELEASES_DIR / "version.json"
-    if manifest_path.is_file():
+    if _is_file(manifest_path):
         try:
             payload = json.loads(manifest_path.read_text(encoding="utf-8"))
             if isinstance(payload, dict):
                 return payload
         except Exception:
             pass
+    # No published release on this server: report "no update" rather than a made-up version.
     return {
-        "latestVersionCode": 200,
-        "latestVersionName": "0.2.0",
-        "minRequiredVersionCode": 1,
-        "apkUrl": "/downloads/jamwave-latest.apk" if (RELEASES_DIR / "jamwave-latest.apk").is_file() else "",
+        "latestVersionCode": 0,
+        "latestVersionName": "",
+        "minRequiredVersionCode": 0,
+        "apkUrl": "/downloads/jamwave-latest.apk" if _is_file(RELEASES_DIR / "jamwave-latest.apk") else "",
         "sha256": "",
         "sizeBytes": 0,
-        "notes": "Synced lyrics, Autoplay Radio, and in-app updates.",
+        "notes": "",
     }
 
 
@@ -618,7 +627,7 @@ async def download_landing_page() -> HTMLResponse:
     size_bytes = int(manifest.get("sizeBytes") or 0)
     size_label = f" • {size_bytes / (1024 * 1024):.1f} MB" if size_bytes > 0 else ""
 
-    apk_exists = (RELEASES_DIR / "jamwave-latest.apk").is_file() or bool(str(manifest.get("apkUrl") or "").strip())
+    apk_exists = _is_file(RELEASES_DIR / "jamwave-latest.apk") or bool(str(manifest.get("apkUrl") or "").strip())
     action_html = (
         f'<a class="btn" href="{html.escape(apk_url, quote=True)}" download="jamwave-v{version}.apk">Download Android APK</a>'
         if apk_exists
@@ -649,7 +658,7 @@ async def download_apk(filename: str) -> FileResponse | JSONResponse:
         return JSONResponse(content={"detail": "Not found"}, status_code=404)
     releases_root = RELEASES_DIR.resolve()
     target = (releases_root / filename).resolve()
-    if target.parent != releases_root or not target.is_file():
+    if target.parent != releases_root or not _is_file(target):
         return JSONResponse(content={"detail": "APK not found"}, status_code=404)
     return FileResponse(
         path=target,

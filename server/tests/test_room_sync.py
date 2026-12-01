@@ -432,8 +432,9 @@ def test_version_manifest_and_apk_download_endpoints(tmp_path: Path, monkeypatch
     with TestClient(server_main.app) as client:
         fallback = client.get("/version.json")
         assert fallback.status_code == 200
-        assert fallback.json()["latestVersionName"] == "0.2.0"
-        assert fallback.json()["latestVersionCode"] == 200
+        # No published release: "no update", not a made-up version.
+        assert fallback.json()["latestVersionCode"] == 0
+        assert fallback.json()["apkUrl"] == ""
 
         apk_bytes = b"PK\x03\x04fake-apk-payload"
         (tmp_path / "jamwave-latest.apk").write_bytes(apk_bytes)
@@ -599,3 +600,23 @@ def test_removing_the_playing_last_track_stops_instead_of_replaying() -> None:
     assert room.remove_track(last.queue_item_id, 0, "A", now_ms=20) is True  # stale version is fine
     assert room.status == "PAUSED" and room.track_index == 0
     assert room.anchor_position_ms == room.queue[0].duration_ms
+
+
+def test_unreadable_releases_dir_is_treated_as_empty(tmp_path: Path, monkeypatch) -> None:
+    # Regression (seen in CI): RELEASES_DIR inside another user's home raised PermissionError
+    # from is_file(), which crashed /join/:code instead of falling back.
+    import os
+
+    locked = tmp_path / "locked"
+    releases = locked / "releases"
+    releases.mkdir(parents=True)
+    (releases / "version.json").write_text("{}")
+    os.chmod(locked, 0)
+    try:
+        monkeypatch.setattr(server_main, "RELEASES_DIR", releases)
+        with TestClient(server_main.app) as client:
+            assert client.get("/join/ABC123").status_code == 200
+            assert client.get("/version.json").json()["latestVersionCode"] == 0
+            assert client.get("/downloads/jamwave-latest.apk").status_code == 404
+    finally:
+        os.chmod(locked, 0o700)
