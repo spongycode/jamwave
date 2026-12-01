@@ -534,3 +534,68 @@ def test_websocket_add_tracks_caps_and_validates() -> None:
                 state = ws.receive_json()
             assert len(state["queue"]) == server_main.MAX_TRACKS_PER_ADD
             assert state["lastActionLabel"] == f"playing Big ({server_main.MAX_TRACKS_PER_ADD} tracks)"
+
+
+def test_unnormalized_room_code_member_leaves_cleanly() -> None:
+    # Regression: "/ws/abc-12" joined room ABC12 but disconnect looked up "ABC-12", leaving a ghost.
+    server_main.hub.room_creates.clear()
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/abc-12?clientId=g1&name=Ghost&create=true") as ws:
+            assert ws.receive_json()["roomCode"] == "ABC12"
+            ws.send_json({"type": "CMD_RENAME", "name": "Renamed"})
+            assert ws.receive_json()["members"][0]["name"] == "Renamed"
+        room = server_main.hub.rooms.get("ABC12")
+        assert room is not None and "g1" not in room.members
+        assert "ABC12" in server_main.hub.cleanup_tasks
+
+
+def test_barrier_still_times_out_after_a_join_during_buffering(monkeypatch) -> None:
+    # Regression: a join bumped state_version and turned the pending barrier timeout into a no-op.
+    import time as _time
+
+    monkeypatch.setattr(server_main, "BARRIER_TIMEOUT_SECONDS", 0.2)
+    server_main.hub.room_creates.clear()
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/BARR01?clientId=a&name=A&create=true") as a:
+            a.receive_json()
+            a.send_json({"type": "CMD_ADD_TRACK", "track": {"videoId": "v1", "title": "T", "durationMs": 100000}})
+            assert a.receive_json()["status"] == "BUFFERING"
+            with client.websocket_connect("/ws/BARR01?clientId=b&name=B") as b:
+                b.receive_json()
+                _time.sleep(0.6)
+                assert server_main.hub.rooms["BARR01"].status == "PLAYING"
+
+
+def test_single_track_fields_are_length_capped() -> None:
+    from sync_core import MAX_TITLE_LEN, clean_track_input
+
+    clean = clean_track_input({"videoId": "v" * 100, "title": "t" * 5000, "artist": "a" * 5000, "thumbnailUrl": "u" * 5000})
+    assert clean is not None
+    assert len(clean["video_id"]) == 32 and len(clean["title"]) == MAX_TITLE_LEN
+    assert len(clean["artist"]) == 200 and len(clean["thumbnail_url"]) == 500
+    assert clean_track_input({"videoId": "", "title": "x"}) is None
+    assert clean_track_input("not a dict") is None
+
+
+def test_track_ended_ignores_unrelated_version_changes() -> None:
+    room = RoomState(room_code="END001")
+    room.add_member("a", "A", now_ms=0)
+    first = room.add_track(video_id="v1", title="One", artist="", duration_ms=1000, thumbnail_url="", added_by="A", now_ms=0)
+    room.add_track(video_id="v2", title="Two", artist="", duration_ms=1000, thumbnail_url="", added_by="A", now_ms=0)
+    stale = room.state_version
+    room.rename_member("a", "Alex")  # an unrelated change in flight
+    assert room.track_ended(first.queue_item_id, stale, "Alex", now_ms=2000) is True
+    assert room.current_track().video_id == "v2"
+    assert room.track_ended(first.queue_item_id, room.state_version, "Alex", now_ms=2100) is False
+
+
+def test_removing_the_playing_last_track_stops_instead_of_replaying() -> None:
+    room = RoomState(room_code="REM001")
+    room.add_member("a", "A", now_ms=0)
+    room.add_track(video_id="v1", title="One", artist="", duration_ms=1000, thumbnail_url="", added_by="A", now_ms=0)
+    last = room.add_track(video_id="v2", title="Two", artist="", duration_ms=5000, thumbnail_url="", added_by="A", now_ms=0)
+    room.next_track(room.state_version, "A", now_ms=10)
+    assert room.current_track().queue_item_id == last.queue_item_id
+    assert room.remove_track(last.queue_item_id, 0, "A", now_ms=20) is True  # stale version is fine
+    assert room.status == "PAUSED" and room.track_index == 0
+    assert room.anchor_position_ms == room.queue[0].duration_ms

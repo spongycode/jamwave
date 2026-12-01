@@ -12,8 +12,8 @@ looked up with the web player's search API (top 4 songs) and the result is cache
 for a week.
 
 Usage:
-    python bots.py --room K7QX2M9P                                   # live server
-    python bots.py --room TEST01 --server http://127.0.0.1:8000      # local server
+    python bots.py --room TEST01                                          # local server
+    python bots.py --room K7QX2M9P --server https://sync.example.com      # another server
 """
 
 from __future__ import annotations
@@ -170,6 +170,7 @@ class Bot:
     suggested_for: str | None = None
     ws: Any = None
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
+    background: set[asyncio.Task[Any]] = field(default_factory=set)
 
     @property
     def client_id(self) -> str:
@@ -210,6 +211,8 @@ class Bot:
                 async with websockets.connect(url, ping_interval=20, ping_timeout=20) as ws:
                     self.ws = ws
                     backoff = 1.0
+                    # The server forgets our readiness on reconnect, so forget what we reported too.
+                    self.ready_for = self.ended_for = self.suggested_for = None
                     log.info("%s joined", self.persona.name)
                     self.tasks = [asyncio.create_task(self.act_loop()), asyncio.create_task(self.watch_loop())]
                     async for raw in ws:
@@ -238,7 +241,13 @@ class Bot:
             await self.send({"type": "CMD_CLIENT_READY", "queueItemId": cur["queueItemId"]})
         if self.is_host and cur and self.suggested_for != cur["videoId"]:
             self.suggested_for = cur["videoId"]
-            asyncio.create_task(self.top_up_suggestions(cur["videoId"]))
+            self._spawn(self.top_up_suggestions(cur["videoId"]))
+
+    def _spawn(self, coro: Any) -> None:
+        """Keep a reference to fire-and-forget tasks (the event loop only holds weak ones)."""
+        task = asyncio.create_task(coro)
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
 
     async def top_up_suggestions(self, video_id: str) -> None:
         url = f"{self.api_base}/api/suggestions/{urllib.parse.quote(video_id)}"
@@ -356,7 +365,7 @@ async def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--room", default=os.environ.get("JAMWAVE_BOT_ROOM"),
                     help="room code (3-8 letters/digits); created if missing. Default: $JAMWAVE_BOT_ROOM")
-    ap.add_argument("--server", default="https://140-238-245-51.sslip.io", help="sync server base URL")
+    ap.add_argument("--server", default="http://127.0.0.1:8000", help="sync server base URL (default: a local server)")
     ap.add_argument("--api", default="https://jamwave.pages.dev", help="web player base URL (search API)")
     ap.add_argument("--cache", default=str(Path(__file__).with_name("bot_pools.json")), help="song pool cache file")
     ap.add_argument("--min-wait", type=float, default=35.0, help="seconds between a bot's actions (min)")
@@ -376,11 +385,12 @@ async def main() -> None:
         for i, p in enumerate(PERSONAS)
     ]
     log.info("room %s on %s", room, base)
+    runners = []
     for i, b in enumerate(bots):
         if i:
             await asyncio.sleep(1.5)  # the first bot creates the room
-        asyncio.create_task(b.run())
-    await asyncio.Event().wait()
+        runners.append(asyncio.create_task(b.run()))
+    await asyncio.gather(*runners)
 
 
 if __name__ == "__main__":

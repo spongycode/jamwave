@@ -6,10 +6,10 @@ After=network.target
 Type=simple
 User=ubuntu
 WorkingDirectory=/home/ubuntu/jamwave-server
-# Bound to localhost: Caddy terminates TLS on :443 and proxies here, so port 8000 needs no
-# public ingress rule. --proxy-headers makes the per-IP limits see the real client address.
-# Before switching from 0.0.0.0, check no installed app still connects to http://<ip>:8000.
-ExecStart=/home/ubuntu/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --ws-ping-interval 10 --ws-ping-timeout 10
+# Bound to localhost: a reverse proxy (Caddy) terminates TLS on :443 and proxies here, so port
+# 8000 needs no public ingress rule. --proxy-headers makes the per-IP limits see the real client
+# address. --ws-max-size caps WebSocket frames before they are buffered (the app limit is 64 KB).
+ExecStart=/home/ubuntu/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips 127.0.0.1 --ws-max-size 65536 --ws-ping-interval 10 --ws-ping-timeout 10
 Restart=always
 RestartSec=3
 

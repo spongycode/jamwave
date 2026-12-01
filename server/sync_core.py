@@ -18,6 +18,37 @@ MAX_START_LEAD_MS = 1200
 DEFAULT_FALLBACK_RTT_MS = 120
 
 
+MAX_VIDEO_ID_LEN = 32
+MAX_TITLE_LEN = 200
+MAX_ARTIST_LEN = 200
+MAX_THUMB_LEN = 500
+
+
+def clean_track_input(raw: Any) -> dict[str, Any] | None:
+    """Validates and length-caps a client-supplied track. Returns None if unusable.
+
+    Every path that stores client tracks (add, bulk add, suggestions) goes through here, so one
+    client can't bloat the room state that is broadcast to every member.
+    """
+    if not isinstance(raw, dict):
+        return None
+    video_id = str(raw.get("videoId") or "").strip()[:MAX_VIDEO_ID_LEN]
+    title = str(raw.get("title") or "").strip()[:MAX_TITLE_LEN]
+    if not video_id or not title:
+        return None
+    try:
+        duration_ms = max(0, min(int(raw.get("durationMs") or 0), 24 * 3600 * 1000))
+    except (TypeError, ValueError):
+        duration_ms = 0
+    return {
+        "video_id": video_id,
+        "title": title,
+        "artist": str(raw.get("artist") or "").strip()[:MAX_ARTIST_LEN],
+        "duration_ms": duration_ms,
+        "thumbnail_url": str(raw.get("thumbnailUrl") or "").strip()[:MAX_THUMB_LEN],
+    }
+
+
 def monotonic_server_ms() -> int:
     """Return a monotonic Unix-epoch-aligned timestamp in milliseconds."""
     return _BOOT_OFFSET_MS + (time.monotonic_ns() // 1_000_000)
@@ -25,7 +56,7 @@ def monotonic_server_ms() -> int:
 
 @dataclass
 class Track:
-    """Single queued audio track resolved on clients via deterministic itag."""
+    """One queued track. Clients resolve the audio themselves (Android: NewPipe; web: the YouTube embed)."""
 
     queue_item_id: str
     video_id: str
@@ -293,21 +324,19 @@ class RoomState:
 
         fresh_tracks: list[Track] = []
         fallback_tracks: list[Track] = []
-        for raw in raw_tracks:
-            if not isinstance(raw, dict):
+        for raw in raw_tracks[:50]:
+            clean = clean_track_input(raw)
+            if clean is None or clean["video_id"] in seen_ids:
                 continue
-            vid = str(raw.get("videoId") or "").strip()
-            title = str(raw.get("title") or "").strip()
-            if not vid or not title or vid in seen_ids:
-                continue
+            vid = clean["video_id"]
             seen_ids.add(vid)
             candidate = Track(
                 queue_item_id=vid,
                 video_id=vid,
-                title=title,
-                artist=str(raw.get("artist") or "YouTube Music"),
-                duration_ms=max(0, int(raw.get("durationMs") or 0)),
-                thumbnail_url=str(raw.get("thumbnailUrl") or ""),
+                title=clean["title"],
+                artist=clean["artist"] or "YouTube Music",
+                duration_ms=clean["duration_ms"],
+                thumbnail_url=clean["thumbnail_url"],
                 added_by="Autoplay",
             )
             if vid not in recent_ids:
@@ -368,8 +397,8 @@ class RoomState:
         actor_name: str,
         now_ms: int | None = None,
     ) -> bool:
-        if base_version != self.state_version:
-            return False
+        # No baseStateVersion check: removal is by queueItemId and idempotent, and checking the
+        # version made a second quick swipe-delete get rejected and reappear.
         idx = self._find_index(queue_item_id)
         if idx == -1:
             return False
@@ -388,8 +417,16 @@ class RoomState:
             self.track_index -= 1
             self.state_version += 1
         elif idx == self.track_index:
-            next_idx = min(idx, len(self.queue) - 1)
-            self._enter_buffering(next_idx, now)
+            if idx < len(self.queue):
+                self._enter_buffering(idx, now)
+            else:
+                # Removed the last track while it played: stop at the end of the queue instead of
+                # replaying the previous track.
+                self.track_index = len(self.queue) - 1
+                self.status = "PAUSED"
+                self.anchor_position_ms = self.queue[-1].duration_ms
+                self.anchor_server_time_ms = now
+                self.state_version += 1
         else:
             self.state_version += 1
 
@@ -562,9 +599,11 @@ class RoomState:
         actor_name: str,
         now_ms: int | None = None,
     ) -> bool:
-        """Handle natural end-of-track once across all clients."""
-        if base_version != self.state_version:
-            return False
+        """Handle natural end-of-track once across all clients.
+
+        Idempotent by queue_item_id; no baseStateVersion check, so an unrelated change in flight
+        (a join, a rename, an added track) can't leave the room stuck at the end of a track.
+        """
         current = self.current_track()
         if current is None or current.queue_item_id != queue_item_id:
             return False

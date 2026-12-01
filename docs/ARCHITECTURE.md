@@ -38,7 +38,9 @@ Android and web clients speak the same JSON protocol and share rooms.
 
 **Readiness barrier**: a new track enters `BUFFERING`; each client loads it and sends `CMD_CLIENT_READY`. When all are ready (or after 5 s), the server schedules the start slightly in the future, based on the slowest member's round trip, and every client starts at that server time.
 
-**Limits** (env-configurable): 1000 rooms, 50 members per room, 20 sockets and 20 new rooms per 10 minutes per client IP, 500 queued tracks, 64 KB messages, and a per-socket rate limit of 20 messages per second (burst 60). Behind a reverse proxy, run uvicorn with `--proxy-headers` so limits see real client IPs (see `deploy/jamwave.service`).
+**Limits** (env-configurable): 1000 rooms, 50 members per room, 500 queued tracks; per network (an IPv4 address or an IPv6 /64) 200 sockets, 60 new rooms per 10 minutes and 30 room lookups (`GET /rooms/:code`) per minute; 64 KB messages (also enforced as uvicorn's `--ws-max-size`); a per-socket rate limit of 20 messages per second (burst 60). Track fields are length-capped on every path that stores them. The per-network limits are generous on purpose, because mobile carriers and campus Wi-Fi put many people behind one address. Behind a reverse proxy, run uvicorn with `--proxy-headers` so limits see real client IPs (see `deploy/jamwave.service`).
+
+Room codes are normalized once (A-Z and 0-9, at most 8 characters) when a socket connects, and every later lookup uses that code. Removing a track and reporting a track's end are idempotent by `queueItemId`, so they don't need a matching `baseStateVersion`.
 
 Empty rooms are kept for 120 s so a reconnecting listener finds them again.
 

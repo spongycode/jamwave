@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import ipaddress
 import json
 import os
 import re
@@ -13,10 +14,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
-from sync_core import RoomState, monotonic_server_ms
+from sync_core import RoomState, clean_track_input, monotonic_server_ms
 
 BARRIER_TIMEOUT_SECONDS = 5.0
 EMPTY_ROOM_TTL_SECONDS = 120.0
@@ -44,8 +45,10 @@ def _env_int(name: str, default: int) -> int:
 # --proxy-headers behind Caddy (see deploy/jamwave.service). Tunable via environment variables.
 MAX_ROOMS = _env_int("JAMWAVE_MAX_ROOMS", 1000)
 MAX_MEMBERS_PER_ROOM = _env_int("JAMWAVE_MAX_MEMBERS_PER_ROOM", 50)
-MAX_SOCKETS_PER_IP = _env_int("JAMWAVE_MAX_SOCKETS_PER_IP", 20)
-MAX_ROOM_CREATES_PER_IP = _env_int("JAMWAVE_MAX_ROOM_CREATES_PER_IP", 20)
+# Generous per network: mobile carriers (CGNAT) and campus Wi-Fi put many people behind one IP.
+MAX_SOCKETS_PER_IP = _env_int("JAMWAVE_MAX_SOCKETS_PER_IP", 200)
+MAX_ROOM_CREATES_PER_IP = _env_int("JAMWAVE_MAX_ROOM_CREATES_PER_IP", 60)
+MAX_ROOM_LOOKUPS_PER_MINUTE = _env_int("JAMWAVE_MAX_ROOM_LOOKUPS_PER_MINUTE", 30)
 ROOM_CREATE_WINDOW_SECONDS = 600.0
 MAX_QUEUE_LENGTH = _env_int("JAMWAVE_MAX_QUEUE_LENGTH", 500)
 MAX_TRACKS_PER_ADD = 200  # one CMD_ADD_TRACKS (playlist import)
@@ -54,6 +57,24 @@ MAX_MESSAGE_BYTES = 64 * 1024
 MESSAGE_BURST = 60
 MESSAGE_REFILL_PER_SECOND = 20.0
 CLOSE_LIMITED = 4429
+
+
+def normalize_room_code(raw: str) -> str:
+    """The one place room codes are cleaned; every hub method receives the normalized code."""
+    return re.sub(r"[^A-Z0-9]", "", raw.strip().upper())[:8]
+
+
+def ip_key(ip: str) -> str:
+    """Per-network key for limits: IPv4 as is, IPv6 by its /64 (one subscriber's prefix)."""
+    try:
+        addr = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return ip
+    if addr.version == 6:
+        if addr.ipv4_mapped is not None:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
 
 
 class TokenBucket:
@@ -87,12 +108,16 @@ class RoomHub:
     def _creates_allowed(self, ip: str) -> bool:
         now = time.monotonic()
         recent = self.room_creates.setdefault(ip, deque())
-        while recent and now - recent[0] > ROOM_CREATE_WINDOW_SECONDS:
-            recent.popleft()
+        self._prune_creates(recent, now)
         if len(recent) >= MAX_ROOM_CREATES_PER_IP:
             return False
         recent.append(now)
         return True
+
+    @staticmethod
+    def _prune_creates(recent: deque[float], now: float) -> None:
+        while recent and now - recent[0] > ROOM_CREATE_WINDOW_SECONDS:
+            recent.popleft()
 
     def acquire_ip(self, ip: str) -> bool:
         count = self.sockets_per_ip.get(ip, 0)
@@ -107,8 +132,11 @@ class RoomHub:
             self.sockets_per_ip[ip] = count
         else:
             self.sockets_per_ip.pop(ip, None)
-            if not self.room_creates.get(ip):
-                self.room_creates.pop(ip, None)
+            recent = self.room_creates.get(ip)
+            if recent is not None:
+                self._prune_creates(recent, time.monotonic())
+                if not recent:
+                    self.room_creates.pop(ip, None)
 
     async def reject(self, ws: WebSocket, code: str, message: str, close_code: int = CLOSE_LIMITED) -> None:
         await self._safe_send(ws, {"type": "ROOM_ERROR", "code": code, "message": message})
@@ -131,7 +159,7 @@ class RoomHub:
         ip: str = "",
     ) -> RoomState | None:
         await ws.accept()
-        code = re.sub(r"[^A-Z0-9]", "", room_code.strip().upper())[:8]
+        code = room_code  # already normalized by room_websocket
         if len(code) < 3:
             await self._safe_send(
                 ws,
@@ -184,11 +212,12 @@ class RoomHub:
 
         room_sockets[client_id] = ws
         room.add_member(client_id=client_id, name=name)
+        self._reschedule_barrier_if_buffering(code, room)
         await self.broadcast_state(code)
         return room
 
     async def disconnect(self, room_code: str, client_id: str, ws: WebSocket) -> None:
-        code = room_code.strip().upper()
+        code = room_code
         room = self.rooms.get(code)
         room_sockets = self.sockets.get(code)
         if room is None or room_sockets is None:
@@ -200,13 +229,14 @@ class RoomHub:
         room_sockets.pop(client_id, None)
         room.remove_member(client_id)
         if room.members:
+            self._reschedule_barrier_if_buffering(code, room)
             await self.broadcast_state(code)
         else:
             self._cancel_barrier(code)
             self.cleanup_tasks[code] = asyncio.create_task(self._expire_empty_room(code))
 
     async def handle_message(self, room_code: str, client_id: str, raw_text: str) -> None:
-        code = room_code.strip().upper()
+        code = room_code
         room = self.rooms.get(code)
         room_sockets = self.sockets.get(code, {})
         ws = room_sockets.get(client_id)
@@ -307,21 +337,17 @@ class RoomHub:
             base_ver = -1
 
         if msg_type == "CMD_ADD_TRACK":
-            track = msg.get("track") or {}
-            video_id = str(track.get("videoId") or "").strip()
-            title = str(track.get("title") or "").strip()
-            if not video_id or not title:
-                return False
-            if len(room.queue) >= MAX_QUEUE_LENGTH:
+            clean = clean_track_input(msg.get("track"))
+            if clean is None or len(room.queue) >= MAX_QUEUE_LENGTH:
                 return False
             raw_insert_idx = msg.get("insertIndex")
             insert_idx = raw_insert_idx if isinstance(raw_insert_idx, int) else None
             room.add_track(
-                video_id=video_id,
-                title=title,
-                artist=str(track.get("artist") or "Unknown"),
-                duration_ms=int(track.get("durationMs") or 0),
-                thumbnail_url=str(track.get("thumbnailUrl") or ""),
+                video_id=clean["video_id"],
+                title=clean["title"],
+                artist=clean["artist"] or "Unknown",
+                duration_ms=clean["duration_ms"],
+                thumbnail_url=clean["thumbnail_url"],
                 added_by=actor_name,
                 play_now=bool(msg.get("playNow", False)),
                 insert_index=insert_idx,
@@ -334,23 +360,9 @@ class RoomHub:
             if not isinstance(raw, list):
                 return False
             room_left = MAX_QUEUE_LENGTH - len(room.queue)
-            cleaned: list[dict[str, Any]] = []
-            for t in raw[: min(MAX_TRACKS_PER_ADD, max(0, room_left))]:
-                if not isinstance(t, dict):
-                    continue
-                video_id = str(t.get("videoId") or "").strip()
-                title = str(t.get("title") or "").strip()
-                if not video_id or not title:
-                    continue
-                cleaned.append(
-                    {
-                        "video_id": video_id[:32],
-                        "title": title[:200],
-                        "artist": str(t.get("artist") or "Unknown")[:200],
-                        "duration_ms": int(t.get("durationMs") or 0),
-                        "thumbnail_url": str(t.get("thumbnailUrl") or "")[:500],
-                    }
-                )
+            cleaned = [c for c in (clean_track_input(t) for t in raw[: min(MAX_TRACKS_PER_ADD, max(0, room_left))]) if c]
+            for c in cleaned:
+                c["artist"] = c["artist"] or "Unknown"
             if not cleaned:
                 return False
             position = "next" if msg.get("position") == "next" else "end"
@@ -403,6 +415,12 @@ class RoomHub:
             return room.track_ended(str(msg.get("queueItemId") or ""), base_ver, actor_name, now_ms)
 
         return False
+
+    def _reschedule_barrier_if_buffering(self, code: str, room: RoomState) -> None:
+        # Joins and leaves bump state_version, which would turn a pending barrier timeout into a
+        # no-op and leave the room buffering until every member reports ready.
+        if room.status == "BUFFERING":
+            self._schedule_barrier(code, room.state_version)
 
     def _schedule_barrier(self, code: str, expected_version: int) -> None:
         self._cancel_barrier(code)
@@ -493,9 +511,28 @@ async def health() -> dict[str, Any]:
     }
 
 
+_room_lookups: dict[str, deque[float]] = {}
+
+
+def _lookup_allowed(ip: str) -> bool:
+    """Room codes are the only access control, so existence checks are rate-limited per network."""
+    now = time.monotonic()
+    if len(_room_lookups) > 10_000:
+        _room_lookups.clear()
+    recent = _room_lookups.setdefault(ip, deque())
+    while recent and now - recent[0] > 60:
+        recent.popleft()
+    if len(recent) >= MAX_ROOM_LOOKUPS_PER_MINUTE:
+        return False
+    recent.append(now)
+    return True
+
+
 @app.get("/rooms/{room_code}", response_model=None)
-async def check_room(room_code: str) -> dict[str, Any] | JSONResponse:
-    code = re.sub(r"[^A-Z0-9]", "", room_code.strip().upper())[:8]
+async def check_room(room_code: str, request: Request) -> dict[str, Any] | JSONResponse:
+    if not _lookup_allowed(ip_key(request.client.host if request.client else "")):
+        return JSONResponse(content={"detail": "Too many requests"}, status_code=429)
+    code = normalize_room_code(room_code)
     room = hub.rooms.get(code) if len(code) >= 3 else None
     if room is None:
         return JSONResponse(
@@ -673,7 +710,8 @@ async def room_websocket(
     name: str = Query(..., min_length=1, max_length=32),
     create: bool = Query(default=False),
 ) -> None:
-    ip = websocket.client.host if websocket.client else ""
+    ip = ip_key(websocket.client.host if websocket.client else "")
+    room_code = normalize_room_code(room_code)
     if not hub.acquire_ip(ip):
         await websocket.accept()
         await hub.reject(websocket, "RATE_LIMITED", "Too many connections from this network")
@@ -687,7 +725,7 @@ async def room_websocket(
             while True:
                 text = await websocket.receive_text()
                 # Oversized or too-frequent messages are dropped, not answered.
-                if len(text) > MAX_MESSAGE_BYTES or not bucket.take():
+                if len(text.encode("utf-8")) > MAX_MESSAGE_BYTES or not bucket.take():
                     continue
                 await hub.handle_message(room_code, clientId, text)
         except WebSocketDisconnect:

@@ -20,7 +20,7 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 RELEASE_APK="${ROOT_DIR}/android/app/build/outputs/apk/release/app-release.apk"
 APK_PATH="${JAMWAVE_APK_PATH:-${RELEASE_APK}}"
 KEY_PATH="${JAMWAVE_SSH_KEY:?Set JAMWAVE_SSH_KEY to the path of the VM SSH private key}"
-VM_HOST="${JAMWAVE_VM_HOST:-ubuntu@140.238.245.51}"
+VM_HOST="${JAMWAVE_VM_HOST:?Set JAMWAVE_VM_HOST, e.g. ubuntu@<your-server-ip>}"
 
 if [[ ! -f "${APK_PATH}" ]]; then
   echo "APK not found at ${APK_PATH}. Run ./gradlew assembleRelease first." >&2
