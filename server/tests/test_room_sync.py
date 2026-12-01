@@ -519,7 +519,10 @@ def test_barrier_still_times_out_after_a_join_during_buffering(monkeypatch) -> N
             assert a.receive_json()["status"] == "BUFFERING"
             with client.websocket_connect("/ws/BARR01?clientId=b&name=B") as b:
                 b.receive_json()
-                _time.sleep(0.6)
+                # Poll rather than sleep a fixed time: CI runners can be slow.
+                deadline = _time.monotonic() + 3.0
+                while server_main.hub.rooms["BARR01"].status != "PLAYING" and _time.monotonic() < deadline:
+                    _time.sleep(0.05)
                 assert server_main.hub.rooms["BARR01"].status == "PLAYING"
 
 
