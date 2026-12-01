@@ -33,3 +33,6 @@ web-proto/
 .DS_Store
 .idea/
 .vscode/
+
+# Bot song-pool cache (rebuilt weekly)
+server/bot_pools.json

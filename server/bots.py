@@ -1,0 +1,400 @@
+"""JamWave room bots: four genre DJs that keep a private room busy, for testing.
+
+Each bot joins the room like a normal listener and, every 15-60 s (random), does one thing:
+adds a song from its own genre pool or from the room's Suggested list, seeks, pauses and
+resumes, skips, reorders or removes a track. Bots don't play audio. They tell the server they
+are ready for each new track (so the readiness barrier doesn't wait), report the end of a track
+when nobody else does, and keep the room's Suggested list topped up.
+
+Song pools are built from artist names (never hard-coded video ids): on start, each artist is
+looked up with the web player's search API (top 4 songs) and the result is cached in a JSON file
+for a week.
+
+Usage:
+    python bots.py --room K7QX2M9P                                   # live server
+    python bots.py --room TEST01 --server http://127.0.0.1:8000      # local server
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import random
+import time
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import websockets
+
+log = logging.getLogger("jamwave-bots")
+
+POOL_TTL_SECONDS = 7 * 24 * 3600
+SONGS_PER_ARTIST = 4
+QUEUE_MIN = 5  # below this, bots only add
+QUEUE_MAX = 60  # above this, bots don't add
+
+
+@dataclass
+class Persona:
+    key: str
+    name: str
+    artists: list[str]
+
+
+PERSONAS: list[Persona] = [
+    Persona("hollywood", "Hollywood Heartbreaker 🎬", [
+        "Taylor Swift", "The Weeknd", "Ed Sheeran", "Dua Lipa", "Billie Eilish", "Bruno Mars",
+        "Adele", "Coldplay", "Imagine Dragons", "Ariana Grande", "Post Malone", "Justin Bieber",
+        "Rihanna", "Drake", "Eminem", "Katy Perry", "Lady Gaga", "Maroon 5", "Shawn Mendes",
+        "Harry Styles", "Olivia Rodrigo", "Sabrina Carpenter", "Doja Cat", "SZA", "Kendrick Lamar",
+        "Miley Cyrus", "Sia", "Calvin Harris", "Avicii", "OneRepublic", "Lana Del Rey",
+        "Arctic Monkeys", "Queen", "Michael Jackson", "Beyoncé", "Selena Gomez", "Charlie Puth",
+        "Lewis Capaldi", "Hozier", "Linkin Park",
+    ]),
+    Persona("bollywood", "Bollywood Baadshah 👑", [
+        "Arijit Singh", "Shreya Ghoshal", "Atif Aslam", "Sonu Nigam", "Kishore Kumar",
+        "Lata Mangeshkar", "A. R. Rahman", "Pritam", "Vishal-Shekhar", "Shankar Ehsaan Loy",
+        "Badshah", "Neha Kakkar", "Jubin Nautiyal", "Armaan Malik", "Sunidhi Chauhan", "KK",
+        "Mohit Chauhan", "Udit Narayan", "Alka Yagnik", "Kumar Sanu", "Darshan Raval", "B Praak",
+        "Diljit Dosanjh", "Guru Randhawa", "Yo Yo Honey Singh", "Sachet Tandon", "Amit Trivedi",
+        "Shaan", "Javed Ali", "Vishal Mishra", "Asees Kaur", "Mithoon", "Ankit Tiwari", "Papon",
+        "Rahat Fateh Ali Khan", "Salim-Sulaiman", "Monali Thakur", "Benny Dayal", "Anuv Jain",
+        "Shilpa Rao",
+    ]),
+    Persona("arabic", "Arabian Nightingale 🌙", [
+        "Amr Diab", "Nancy Ajram", "Elissa", "Fairuz", "Umm Kulthum", "Mohamed Mounir",
+        "Tamer Hosny", "Kadim Al Sahir", "Wael Kfoury", "Haifa Wehbe", "Ragheb Alama", "Assala",
+        "Sherine", "Mohammed Assaf", "Balqees", "Hussain Al Jassmi", "Majid Al Mohandis",
+        "Rashed Al Majed", "Abdel Halim Hafez", "Warda", "Saad Lamjarred", "Myriam Fares", "Ahlam",
+        "Nawal El Zoghbi", "Cairokee", "Mashrou' Leila", "Marwan Pablo", "Wegz", "Mohamed Hamaki",
+        "Najwa Karam", "Melhem Zein", "Nassif Zeytoun", "Elyanna", "Ahmed Saad", "Diana Haddad",
+        "Latifa", "Carole Samaha", "Ruby", "Mohamed Ramadan", "Hamza Namira",
+    ]),
+    Persona("russian", "Moscow Midnight ❄️", [
+        "Zivert", "Monetochka", "Kino", "Mumiy Troll", "Zemfira", "Alla Pugacheva",
+        "Philipp Kirkorov", "Dima Bilan", "t.A.T.u.", "Little Big", "Tima Belorusskih", "Jah Khalib",
+        "Miyagi & Andy Panda", "Macan", "Egor Kreed", "Polina Gagarina", "Leningrad", "Splean",
+        "Lyube", "DDT", "Agata Kristi", "Kasta", "Basta", "Scriptonite", "Max Korzh",
+        "HammAli & Navai", "Valery Meladze", "Grigory Leps", "Irina Allegrova", "Ruki Vverh",
+        "Mot", "Nyusha", "Anna Asti", "Artik & Asti", "Dabro", "Klava Koka", "Bi-2",
+        "Nautilus Pompilius", "Aria", "Valeriya",
+    ]),
+]
+
+
+# ---------- song pools ----------
+
+def _http_json(url: str, timeout: float = 15.0) -> Any:
+    req = urllib.request.Request(url, headers={"User-Agent": "jamwave-bots/1.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as res:
+        return json.loads(res.read().decode("utf-8"))
+
+
+def _track(t: dict[str, Any]) -> dict[str, Any] | None:
+    vid, title = str(t.get("videoId") or ""), str(t.get("title") or "")
+    if not vid or not title:
+        return None
+    return {
+        "videoId": vid,
+        "title": title,
+        "artist": str(t.get("artist") or "Unknown"),
+        "durationMs": int(t.get("durationMs") or 0),
+        "thumbnailUrl": str(t.get("thumbnailUrl") or ""),
+    }
+
+
+def build_pools(api_base: str, cache_path: Path) -> dict[str, list[dict[str, Any]]]:
+    """Returns {persona key: [track]}; reuses the cache when it's fresh and complete."""
+    cache: dict[str, Any] = {}
+    if cache_path.exists():
+        try:
+            cache = json.loads(cache_path.read_text())
+        except (OSError, json.JSONDecodeError):
+            cache = {}
+    fresh = time.time() - float(cache.get("builtAt", 0)) < POOL_TTL_SECONDS
+    pools: dict[str, list[dict[str, Any]]] = cache.get("pools", {}) if fresh else {}
+    if fresh and all(len(pools.get(p.key, [])) >= 20 for p in PERSONAS):
+        return pools
+
+    log.info("building song pools from %s (one search per artist)", api_base)
+    old = cache.get("pools", {})
+    pools = {}
+    for p in PERSONAS:
+        seen: set[str] = set()
+        songs: list[dict[str, Any]] = []
+        for artist in p.artists:
+            url = f"{api_base}/api/search?filter=songs&q={urllib.parse.quote(artist)}"
+            try:
+                found = _http_json(url).get("tracks", [])
+            except Exception as err:  # network / 5xx: keep going with the others
+                log.warning("search failed for %r: %s", artist, err)
+                continue
+            for raw in found[:SONGS_PER_ARTIST]:
+                t = _track(raw)
+                if t and t["videoId"] not in seen:
+                    seen.add(t["videoId"])
+                    songs.append(t)
+            time.sleep(0.3)  # be gentle with the search API
+        # A failed rebuild keeps the previous pool rather than leaving a bot with nothing.
+        pools[p.key] = songs if len(songs) >= 20 else old.get(p.key, songs)
+        log.info("%s: %d songs", p.name, len(pools[p.key]))
+    try:
+        cache_path.write_text(json.dumps({"builtAt": time.time(), "pools": pools}))
+    except OSError as err:
+        log.warning("could not write pool cache: %s", err)
+    return pools
+
+
+# ---------- bots ----------
+
+@dataclass
+class Bot:
+    persona: Persona
+    pool: list[dict[str, Any]]
+    ws_url: str
+    api_base: str
+    is_host: bool  # tops up Suggested and reports track ends
+    min_wait: float
+    max_wait: float
+    state: dict[str, Any] | None = None
+    state_at: float = 0.0  # time.monotonic() when `state` arrived
+    ready_for: str | None = None
+    ended_for: str | None = None
+    suggested_for: str | None = None
+    ws: Any = None
+    tasks: list[asyncio.Task[Any]] = field(default_factory=list)
+
+    @property
+    def client_id(self) -> str:
+        return f"bot-{self.persona.key}"
+
+    # --- room state helpers ---
+    def current(self) -> dict[str, Any] | None:
+        s = self.state
+        if not s:
+            return None
+        q, i = s.get("queue") or [], s.get("trackIndex", -1)
+        return q[i] if 0 <= i < len(q) else None
+
+    def position_ms(self) -> int:
+        """Where the room's timeline is now (server clock projected from the last state)."""
+        s = self.state or {}
+        pos = int(s.get("anchorPositionMs") or 0)
+        if s.get("status") == "PLAYING":
+            server_now = int(s.get("serverNowMs") or 0) + (time.monotonic() - self.state_at) * 1000
+            pos += max(0, server_now - int(s.get("anchorServerTimeMs") or 0)) * float(s.get("playbackSpeed") or 1)
+        return int(pos)
+
+    async def send(self, msg: dict[str, Any]) -> None:
+        if self.ws is not None:
+            await self.ws.send(json.dumps(msg))
+
+    def version(self) -> int:
+        return int((self.state or {}).get("stateVersion") or 0)
+
+    # --- connection ---
+    async def run(self) -> None:
+        backoff = 1.0
+        while True:
+            url = f"{self.ws_url}?" + urllib.parse.urlencode(
+                {"clientId": self.client_id, "name": self.persona.name, "create": "true"}
+            )
+            try:
+                async with websockets.connect(url, ping_interval=20, ping_timeout=20) as ws:
+                    self.ws = ws
+                    backoff = 1.0
+                    log.info("%s joined", self.persona.name)
+                    self.tasks = [asyncio.create_task(self.act_loop()), asyncio.create_task(self.watch_loop())]
+                    async for raw in ws:
+                        await self.on_message(json.loads(raw))
+            except Exception as err:
+                log.warning("%s disconnected: %s", self.persona.name, err)
+            finally:
+                self.ws = None
+                for t in self.tasks:
+                    t.cancel()
+                self.tasks = []
+            await asyncio.sleep(backoff + random.random())
+            backoff = min(backoff * 2, 30.0)
+
+    async def on_message(self, msg: dict[str, Any]) -> None:
+        if msg.get("type") == "ROOM_ERROR":
+            log.warning("%s: room error %s", self.persona.name, msg.get("message"))
+            return
+        if msg.get("type") != "ROOM_STATE":
+            return
+        self.state, self.state_at = msg, time.monotonic()
+        cur = self.current()
+        if cur and msg.get("status") == "BUFFERING" and self.ready_for != cur["queueItemId"]:
+            # Bots have nothing to buffer: report ready at once so the barrier never waits on us.
+            self.ready_for = cur["queueItemId"]
+            await self.send({"type": "CMD_CLIENT_READY", "queueItemId": cur["queueItemId"]})
+        if self.is_host and cur and self.suggested_for != cur["videoId"]:
+            self.suggested_for = cur["videoId"]
+            asyncio.create_task(self.top_up_suggestions(cur["videoId"]))
+
+    async def top_up_suggestions(self, video_id: str) -> None:
+        url = f"{self.api_base}/api/suggestions/{urllib.parse.quote(video_id)}"
+        try:
+            found = await asyncio.to_thread(_http_json, url)
+        except Exception as err:
+            log.warning("suggestions failed for %s: %s", video_id, err)
+            return
+        tracks = [t for t in (_track(x) for x in found.get("tracks", [])[:15]) if t]
+        if tracks:
+            await self.send({"type": "CMD_SET_SUGGESTIONS", "seedVideoId": video_id, "tracks": tracks})
+
+    async def watch_loop(self) -> None:
+        """Host only: report a finished track when no real player is around to do it."""
+        while True:
+            await asyncio.sleep(1)
+            if not self.is_host:
+                continue
+            cur, s = self.current(), self.state or {}
+            if not cur or s.get("status") != "PLAYING" or not cur.get("durationMs"):
+                continue
+            # Real players report the end first; this is the fallback, 3 s after the end.
+            if self.position_ms() >= cur["durationMs"] + 3000 and self.ended_for != cur["queueItemId"]:
+                self.ended_for = cur["queueItemId"]
+                await self.send({"type": "CMD_TRACK_ENDED", "baseStateVersion": self.version(), "queueItemId": cur["queueItemId"]})
+
+    # --- actions ---
+    async def act_loop(self) -> None:
+        await asyncio.sleep(random.uniform(3, 10))
+        while True:
+            try:
+                await self.act()
+            except Exception as err:
+                log.warning("%s action failed: %s", self.persona.name, err)
+            await asyncio.sleep(random.uniform(self.min_wait, self.max_wait))
+
+    async def act(self) -> None:
+        s = self.state
+        if not s:
+            return
+        queue = s.get("queue") or []
+        n = len(queue)
+        if n < QUEUE_MIN:
+            return await self.add_own(play_now=n == 0)
+        weights = {
+            "add_own": 30 if n < QUEUE_MAX else 0,
+            "add_suggested": 15 if n < QUEUE_MAX and s.get("suggestions") else 0,
+            "seek": 15,
+            "pause": 7,
+            "next": 10,
+            "prev": 4,
+            "move": 9,
+            "remove": 10,
+        }
+        action = random.choices(list(weights), weights=list(weights.values()))[0]
+        await getattr(self, action)()
+
+    async def add_own(self, play_now: bool = False) -> None:
+        if not self.pool:
+            return
+        queued = {t["videoId"] for t in (self.state or {}).get("queue") or []}
+        choices = [t for t in self.pool if t["videoId"] not in queued] or self.pool
+        track = random.choice(choices)
+        play_now = play_now or random.random() < 0.1
+        await self.send({"type": "CMD_ADD_TRACK", "baseStateVersion": self.version(), "playNow": play_now, "track": track})
+        log.info("%s %s %s", self.persona.name, "plays" if play_now else "adds", track["title"])
+
+    async def add_suggested(self) -> None:
+        sugg = (self.state or {}).get("suggestions") or []
+        if not sugg:
+            return await self.add_own()
+        t = random.choice(sugg[:8])
+        track = {k: t.get(k) for k in ("videoId", "title", "artist", "durationMs", "thumbnailUrl")}
+        await self.send({"type": "CMD_ADD_TRACK", "baseStateVersion": self.version(), "playNow": False, "track": track})
+        log.info("%s adds suggested %s", self.persona.name, track["title"])
+
+    async def seek(self) -> None:
+        cur = self.current()
+        if not cur or not cur.get("durationMs"):
+            return
+        to = int(cur["durationMs"] * random.uniform(0.1, 0.8))
+        await self.send({"type": "CMD_SEEK", "baseStateVersion": self.version(), "positionMs": to})
+        log.info("%s seeks to %d:%02d", self.persona.name, to // 60000, to // 1000 % 60)
+
+    async def pause(self) -> None:
+        if (self.state or {}).get("status") != "PLAYING":
+            return
+        await self.send({"type": "CMD_PAUSE", "baseStateVersion": self.version(), "positionMs": self.position_ms()})
+        log.info("%s pauses", self.persona.name)
+        await asyncio.sleep(random.uniform(5, 12))  # never leave the room paused
+        if (self.state or {}).get("status") == "PAUSED":
+            await self.send({"type": "CMD_PLAY", "baseStateVersion": self.version()})
+            log.info("%s resumes", self.persona.name)
+
+    async def next(self) -> None:
+        await self.send({"type": "CMD_NEXT", "baseStateVersion": self.version()})
+        log.info("%s skips", self.persona.name)
+
+    async def prev(self) -> None:
+        await self.send({"type": "CMD_PREV", "baseStateVersion": self.version()})
+        log.info("%s goes back", self.persona.name)
+
+    def _upcoming(self) -> list[tuple[int, dict[str, Any]]]:
+        s = self.state or {}
+        i = s.get("trackIndex", -1)
+        return [(j, t) for j, t in enumerate(s.get("queue") or []) if j > i]
+
+    async def move(self) -> None:
+        up = self._upcoming()
+        if len(up) < 2:
+            return
+        (j, t), (k, _) = random.sample(up, 2)
+        await self.send({"type": "CMD_MOVE_TRACK", "baseStateVersion": self.version(), "queueItemId": t["queueItemId"], "toIndex": k})
+        log.info("%s moves %s", self.persona.name, t["title"])
+
+    async def remove(self) -> None:
+        up = self._upcoming()
+        if not up:
+            return
+        _, t = random.choice(up)
+        await self.send({"type": "CMD_REMOVE_TRACK", "baseStateVersion": self.version(), "queueItemId": t["queueItemId"]})
+        log.info("%s removes %s", self.persona.name, t["title"])
+
+
+async def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--room", default=os.environ.get("JAMWAVE_BOT_ROOM"),
+                    help="room code (3-8 letters/digits); created if missing. Default: $JAMWAVE_BOT_ROOM")
+    ap.add_argument("--server", default="https://140-238-245-51.sslip.io", help="sync server base URL")
+    ap.add_argument("--api", default="https://jamwave.pages.dev", help="web player base URL (search API)")
+    ap.add_argument("--cache", default=str(Path(__file__).with_name("bot_pools.json")), help="song pool cache file")
+    ap.add_argument("--min-wait", type=float, default=15.0, help="seconds between a bot's actions (min)")
+    ap.add_argument("--max-wait", type=float, default=60.0, help="seconds between a bot's actions (max)")
+    args = ap.parse_args()
+    if not args.room:
+        ap.error("pass --room or set JAMWAVE_BOT_ROOM")
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    room = "".join(ch for ch in args.room.upper() if ch.isalnum())[:8]
+    base = args.server.rstrip("/")
+    ws_base = "wss://" + base[8:] if base.startswith("https://") else "ws://" + base.removeprefix("http://")
+    pools = await asyncio.to_thread(build_pools, args.api.rstrip("/"), Path(args.cache))
+    bots = [
+        Bot(p, pools.get(p.key, []), f"{ws_base}/ws/{room}", args.api.rstrip("/"), is_host=(i == 0),
+            min_wait=args.min_wait, max_wait=args.max_wait)
+        for i, p in enumerate(PERSONAS)
+    ]
+    log.info("room %s on %s", room, base)
+    for i, b in enumerate(bots):
+        if i:
+            await asyncio.sleep(1.5)  # the first bot creates the room
+        asyncio.create_task(b.run())
+    await asyncio.Event().wait()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        pass

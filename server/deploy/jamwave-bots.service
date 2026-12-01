@@ -1,0 +1,19 @@
+[Unit]
+Description=JamWave room bots (four genre DJs in a private test room)
+After=network.target jamwave.service
+Wants=jamwave.service
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/jamwave-server
+# The room code lives only on the VM, not in the repo:
+#   echo 'JAMWAVE_BOT_ROOM=XXXXXXXX' > /home/ubuntu/jamwave-bots.env
+EnvironmentFile=/home/ubuntu/jamwave-bots.env
+# Talks to the sync server directly on the VM, skipping Caddy.
+ExecStart=/home/ubuntu/venv/bin/python bots.py --server http://127.0.0.1:8000
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
