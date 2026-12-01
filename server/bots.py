@@ -1,10 +1,11 @@
 """JamWave room bots: four genre DJs that keep a private room busy, for testing.
 
-Each bot joins the room like a normal listener and, every 15-60 s (random), does one thing:
-adds a song from its own genre pool or from the room's Suggested list, seeks, pauses and
-resumes, skips, reorders or removes a track. Bots don't play audio. They tell the server they
-are ready for each new track (so the readiness barrier doesn't wait), report the end of a track
-when nobody else does, and keep the room's Suggested list topped up.
+Each bot joins the room like a normal listener and, every 35-75 s (random), does one thing:
+adds a song from its own genre pool or from the room's Suggested list, seeks, skips, reorders
+or removes a track. Bots never pause, resume or "play now"; their songs only join the queue.
+Bots don't play audio. They tell the server they are ready for each new track (so the readiness
+barrier doesn't wait), report the end of a track when nobody else does, and keep the room's
+Suggested list topped up.
 
 Song pools are built from artist names (never hard-coded video ids): on start, each artist is
 looked up with the web player's search API (top 4 songs) and the result is cached in a JSON file
@@ -48,7 +49,7 @@ class Persona:
 
 
 PERSONAS: list[Persona] = [
-    Persona("hollywood", "Hollywood Heartbreaker 🎬", [
+    Persona("hollywood", "hollywood", [
         "Taylor Swift", "The Weeknd", "Ed Sheeran", "Dua Lipa", "Billie Eilish", "Bruno Mars",
         "Adele", "Coldplay", "Imagine Dragons", "Ariana Grande", "Post Malone", "Justin Bieber",
         "Rihanna", "Drake", "Eminem", "Katy Perry", "Lady Gaga", "Maroon 5", "Shawn Mendes",
@@ -57,7 +58,7 @@ PERSONAS: list[Persona] = [
         "Arctic Monkeys", "Queen", "Michael Jackson", "Beyoncé", "Selena Gomez", "Charlie Puth",
         "Lewis Capaldi", "Hozier", "Linkin Park",
     ]),
-    Persona("bollywood", "Bollywood Baadshah 👑", [
+    Persona("bollywood", "बॉलीवुड", [
         "Arijit Singh", "Shreya Ghoshal", "Atif Aslam", "Sonu Nigam", "Kishore Kumar",
         "Lata Mangeshkar", "A. R. Rahman", "Pritam", "Vishal-Shekhar", "Shankar Ehsaan Loy",
         "Badshah", "Neha Kakkar", "Jubin Nautiyal", "Armaan Malik", "Sunidhi Chauhan", "KK",
@@ -67,7 +68,7 @@ PERSONAS: list[Persona] = [
         "Rahat Fateh Ali Khan", "Salim-Sulaiman", "Monali Thakur", "Benny Dayal", "Anuv Jain",
         "Shilpa Rao",
     ]),
-    Persona("arabic", "Arabian Nightingale 🌙", [
+    Persona("arabic", "عربي", [
         "Amr Diab", "Nancy Ajram", "Elissa", "Fairuz", "Umm Kulthum", "Mohamed Mounir",
         "Tamer Hosny", "Kadim Al Sahir", "Wael Kfoury", "Haifa Wehbe", "Ragheb Alama", "Assala",
         "Sherine", "Mohammed Assaf", "Balqees", "Hussain Al Jassmi", "Majid Al Mohandis",
@@ -76,7 +77,7 @@ PERSONAS: list[Persona] = [
         "Najwa Karam", "Melhem Zein", "Nassif Zeytoun", "Elyanna", "Ahmed Saad", "Diana Haddad",
         "Latifa", "Carole Samaha", "Ruby", "Mohamed Ramadan", "Hamza Namira",
     ]),
-    Persona("russian", "Moscow Midnight ❄️", [
+    Persona("russian", "русский", [
         "Zivert", "Monetochka", "Kino", "Mumiy Troll", "Zemfira", "Alla Pugacheva",
         "Philipp Kirkorov", "Dima Bilan", "t.A.T.u.", "Little Big", "Tima Belorusskih", "Jah Khalib",
         "Miyagi & Andy Panda", "Macan", "Egor Kreed", "Polina Gagarina", "Leningrad", "Splean",
@@ -281,12 +282,11 @@ class Bot:
         queue = s.get("queue") or []
         n = len(queue)
         if n < QUEUE_MIN:
-            return await self.add_own(play_now=n == 0)
+            return await self.add_own()
         weights = {
             "add_own": 30 if n < QUEUE_MAX else 0,
             "add_suggested": 15 if n < QUEUE_MAX and s.get("suggestions") else 0,
             "seek": 15,
-            "pause": 7,
             "next": 10,
             "prev": 4,
             "move": 9,
@@ -295,15 +295,15 @@ class Bot:
         action = random.choices(list(weights), weights=list(weights.values()))[0]
         await getattr(self, action)()
 
-    async def add_own(self, play_now: bool = False) -> None:
+    async def add_own(self) -> None:
         if not self.pool:
             return
         queued = {t["videoId"] for t in (self.state or {}).get("queue") or []}
         choices = [t for t in self.pool if t["videoId"] not in queued] or self.pool
         track = random.choice(choices)
-        play_now = play_now or random.random() < 0.1
-        await self.send({"type": "CMD_ADD_TRACK", "baseStateVersion": self.version(), "playNow": play_now, "track": track})
-        log.info("%s %s %s", self.persona.name, "plays" if play_now else "adds", track["title"])
+        # Never "play now": an empty room starts the first queued track by itself.
+        await self.send({"type": "CMD_ADD_TRACK", "baseStateVersion": self.version(), "playNow": False, "track": track})
+        log.info("%s adds %s", self.persona.name, track["title"])
 
     async def add_suggested(self) -> None:
         sugg = (self.state or {}).get("suggestions") or []
@@ -321,16 +321,6 @@ class Bot:
         to = int(cur["durationMs"] * random.uniform(0.1, 0.8))
         await self.send({"type": "CMD_SEEK", "baseStateVersion": self.version(), "positionMs": to})
         log.info("%s seeks to %d:%02d", self.persona.name, to // 60000, to // 1000 % 60)
-
-    async def pause(self) -> None:
-        if (self.state or {}).get("status") != "PLAYING":
-            return
-        await self.send({"type": "CMD_PAUSE", "baseStateVersion": self.version(), "positionMs": self.position_ms()})
-        log.info("%s pauses", self.persona.name)
-        await asyncio.sleep(random.uniform(5, 12))  # never leave the room paused
-        if (self.state or {}).get("status") == "PAUSED":
-            await self.send({"type": "CMD_PLAY", "baseStateVersion": self.version()})
-            log.info("%s resumes", self.persona.name)
 
     async def next(self) -> None:
         await self.send({"type": "CMD_NEXT", "baseStateVersion": self.version()})
@@ -369,8 +359,8 @@ async def main() -> None:
     ap.add_argument("--server", default="https://140-238-245-51.sslip.io", help="sync server base URL")
     ap.add_argument("--api", default="https://jamwave.pages.dev", help="web player base URL (search API)")
     ap.add_argument("--cache", default=str(Path(__file__).with_name("bot_pools.json")), help="song pool cache file")
-    ap.add_argument("--min-wait", type=float, default=15.0, help="seconds between a bot's actions (min)")
-    ap.add_argument("--max-wait", type=float, default=60.0, help="seconds between a bot's actions (max)")
+    ap.add_argument("--min-wait", type=float, default=35.0, help="seconds between a bot's actions (min)")
+    ap.add_argument("--max-wait", type=float, default=75.0, help="seconds between a bot's actions (max)")
     args = ap.parse_args()
     if not args.room:
         ap.error("pass --room or set JAMWAVE_BOT_ROOM")
