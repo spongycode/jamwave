@@ -57,6 +57,12 @@ export async function onRequestGet(context) {
   <link rel="apple-touch-icon" href="/favicon.svg" />
   <meta property="og:title" content="Join JamWave Room ${cleanCode}" />
   <meta property="og:description" content="Tap to listen together in sync on JamWave." />
+  <meta property="og:image" content="https://jamwave.pages.dev/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="JamWave: listen together, in sync" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://jamwave.pages.dev/og.png" />
   <style>
     body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
            background:radial-gradient(circle at top,#171A33 0%,#0D0F1A 60%); color:#F8FAFC;
