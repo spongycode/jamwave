@@ -10,7 +10,8 @@ export function SearchPill({ onOpen }: { onOpen: () => void }) {
   return (
     <button class="search-pill press" onClick={onOpen} aria-label="Open search">
       <Icon name="search" />
-      <span class={`t-body ellipsis ${q.trim() ? '' : 'muted'}`}>{q.trim() ? q : 'Search any song, artist...'}</span>
+      <span class={`t-body ellipsis ${q.trim() ? '' : 'muted'}`} style={{ flex: 1 }}>{q.trim() ? q : 'Search any song, artist...'}</span>
+      <kbd class="kbd-hint" aria-hidden="true">/</kbd>
     </button>
   );
 }

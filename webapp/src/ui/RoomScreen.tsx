@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as s from '../store';
 import { buildShareInviteUrl } from '../lib/links';
+import { theme, toggleTheme } from '../lib/theme';
 import { Icon } from './icons';
 import { Dialog } from './common';
 import { PlayerStage } from './Player';
@@ -25,6 +26,15 @@ function TopBar({ onShare, onRename }: { onShare: () => void; onRename: () => vo
         <button class="pill me-pill press t-label-s" onClick={onRename} aria-label="Change your name">
           <span class="dot" style={{ background: dot }} />
           <span class="ellipsis">{text}</span>
+        </button>
+        <button
+          class="circle-btn press"
+          style={{ padding: 8, fontSize: 16 }}
+          onClick={toggleTheme}
+          aria-label={theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          title="Toggle light/dark mode"
+        >
+          <Icon name={theme.value === 'dark' ? 'sun' : 'moon'} />
         </button>
         <button class="circle-btn press" style={{ padding: 8, fontSize: 16 }} onClick={() => s.leaveRoom()} aria-label="Leave room">
           <Icon name="exit" />

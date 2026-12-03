@@ -27,8 +27,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -73,10 +76,12 @@ import com.spongycode.jamwave.playback.AppUpdateUiState
 fun JoinScreen(
     savedName: String,
     initialServerUrl: String,
+    themePreference: ThemePreference = ThemePreference.SYSTEM,
     pendingInvite: DeepLinkInvite? = null,
     isJoiningRoom: Boolean = false,
     joinError: String? = null,
     updateState: AppUpdateUiState = AppUpdateUiState.Idle,
+    onCycleTheme: () -> Unit = {},
     onClearJoinError: () -> Unit = {},
     onClearPendingInvite: () -> Unit = {},
     onCheckForUpdate: (serverUrl: String) -> Unit = {},
@@ -110,14 +115,11 @@ fun JoinScreen(
     }
     var showServerSettings by rememberSaveable { mutableStateOf(false) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF131528), BgDark, BgDark),
-                ),
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AtmosphericOledBackdrop()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
             .imePadding()
@@ -176,21 +178,46 @@ fun JoinScreen(
                     }
                 }
 
-                if (savedName.isNotBlank() && !editingName) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Surface(
                         color = CardDark,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, BorderSubtle),
-                        modifier = Modifier.clickable { editingName = true },
+                        modifier = Modifier.clickable(onClick = onCycleTheme),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = "Change name",
+                            imageVector = when (themePreference) {
+                                ThemePreference.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                ThemePreference.LIGHT -> Icons.Rounded.LightMode
+                                ThemePreference.DARK -> Icons.Rounded.DarkMode
+                            },
+                            contentDescription = "Switch theme (${themePreference.name.lowercase()})",
                             tint = TextMuted,
                             modifier = Modifier
                                 .padding(10.dp)
                                 .size(16.dp),
                         )
+                    }
+
+                    if (savedName.isNotBlank() && !editingName) {
+                        Surface(
+                            color = CardDark,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.clickable { editingName = true },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Change name",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .padding(10.dp)
+                                    .size(16.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -493,6 +520,7 @@ fun JoinScreen(
                     )
                 }
             }
+        }
         }
     }
 }

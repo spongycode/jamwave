@@ -167,6 +167,14 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                       <div class="t-label-s muted ellipsis">{t.artist} • {t.addedBy}</div>
                     </div>
                     <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>
+                    <button
+                      class="row-remove press"
+                      onClick={(e) => { e.stopPropagation(); s.removeTrack(t.queueItemId); }}
+                      aria-label={`Remove ${t.title}`}
+                      title="Remove from queue"
+                    >
+                      <Icon name="close" />
+                    </button>
                     {n > 1 && (
                       <span
                         class="drag-handle"
@@ -213,6 +221,14 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                     </div>
                     {t.durationMs > 0 && <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>}
                     <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.promoteSuggestion(t, false); }} aria-label="Add suggested song"><Icon name="add" /></button>
+                    <button
+                      class="row-remove press"
+                      onClick={(e) => { e.stopPropagation(); s.dismissSuggestion(t); }}
+                      aria-label={`Dismiss ${t.title}`}
+                      title="Dismiss suggestion"
+                    >
+                      <Icon name="close" />
+                    </button>
                   </div>
                 </SwipeLeft>
               ))}

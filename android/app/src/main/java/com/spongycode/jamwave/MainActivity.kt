@@ -10,6 +10,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +22,7 @@ import com.spongycode.jamwave.ui.JamWaveTheme
 import com.spongycode.jamwave.ui.JoinInviteDialog
 import com.spongycode.jamwave.ui.JoinScreen
 import com.spongycode.jamwave.ui.RoomScreen
+import com.spongycode.jamwave.ui.resolveIsDarkTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -44,16 +46,27 @@ class MainActivity : ComponentActivity() {
         JamWaveCoordinator.checkForAppUpdate(manual = false)
 
         setContent {
-            JamWaveTheme {
-                val uiState by JamWaveCoordinator.uiState.collectAsStateWithLifecycle()
+            val uiState by JamWaveCoordinator.uiState.collectAsStateWithLifecycle()
+            val isDark = resolveIsDarkTheme(uiState.themePreference)
+            LaunchedEffect(isDark) {
+                val barStyle = if (isDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+            JamWaveTheme(themePreference = uiState.themePreference) {
                 if (!uiState.inRoom) {
                     JoinScreen(
                         savedName = uiState.displayName,
                         initialServerUrl = uiState.serverUrl,
+                        themePreference = uiState.themePreference,
                         pendingInvite = uiState.pendingInvite,
                         isJoiningRoom = uiState.isJoiningRoom,
                         joinError = uiState.joinError,
                         updateState = uiState.updateState,
+                        onCycleTheme = { JamWaveCoordinator.cycleThemePreference() },
                         onClearJoinError = { JamWaveCoordinator.clearJoinError() },
                         onClearPendingInvite = { JamWaveCoordinator.setPendingInvite(null) },
                         onCheckForUpdate = {

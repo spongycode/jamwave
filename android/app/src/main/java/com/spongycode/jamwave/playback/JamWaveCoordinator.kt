@@ -43,6 +43,7 @@ import com.spongycode.jamwave.data.TrackDto
 import com.spongycode.jamwave.data.UpdateRepository
 import com.spongycode.jamwave.data.UserPreferences
 import com.spongycode.jamwave.data.YouTubeAudioRepository
+import com.spongycode.jamwave.ui.ThemePreference
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -104,6 +105,7 @@ sealed interface PlaylistImportState {
 data class JamWaveUiState(
     val inRoom: Boolean = false,
     val displayName: String = "",
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val roomCode: String = "",
     val serverUrl: String = BuildConfig.DEFAULT_SERVER_URL,
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
@@ -227,6 +229,7 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update {
             it.copy(
                 displayName = userPrefs.getDisplayName(),
+                themePreference = userPrefs.getThemePreference(),
                 serverUrl = userPrefs.getServerUrl(BuildConfig.DEFAULT_SERVER_URL),
             )
         }
@@ -429,6 +432,12 @@ object JamWaveCoordinator : RoomSocketListener {
         if (cleanName.isEmpty()) return
         prefs?.saveDisplayName(cleanName)
         _uiState.update { it.copy(displayName = cleanName) }
+    }
+
+    fun cycleThemePreference() {
+        val next = _uiState.value.themePreference.next()
+        prefs?.saveThemePreference(next)
+        _uiState.update { it.copy(themePreference = next) }
     }
 
     fun renameInRoom(newName: String) {
@@ -650,6 +659,7 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update {
             JamWaveUiState(
                 displayName = it.displayName,
+                themePreference = it.themePreference,
                 // Back to the saved default: an invite's server was for that session only.
                 serverUrl = savedServerUrl(),
                 localOutputOffsetMs = it.localOutputOffsetMs,
@@ -1454,6 +1464,7 @@ object JamWaveCoordinator : RoomSocketListener {
         _uiState.update {
             JamWaveUiState(
                 displayName = it.displayName,
+                themePreference = it.themePreference,
                 // Back to the saved default: an invite's server was for that session only.
                 serverUrl = savedServerUrl(),
                 localOutputOffsetMs = it.localOutputOffsetMs,

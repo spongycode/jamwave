@@ -89,8 +89,11 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
     return () => { cancelled = true; s.engine.destroy(); };
   }, []);
 
+  const ambientArt = t ? (t.thumbnailUrl || `https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg`) : '';
+
   return (
     <section class="stage" aria-label="Now playing">
+      {ambientArt && <div class="stage-ambient" style={{ backgroundImage: `url(${ambientArt})` }} aria-hidden="true" />}
       <div class="video">
         {/* Preact never touches this node's children: the engine owns the iframe. */}
         <div class="video-host" ref={hostRef} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import * as s from '../store';
 import { DEFAULT_SERVER_URL, sameServer, serverHost } from '../lib/links';
+import { theme, toggleTheme } from '../lib/theme';
 import { Icon } from './icons';
 
 const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
@@ -48,11 +49,22 @@ export function JoinScreen() {
               : <div class="t-body-s muted">Listen in sync, anywhere</div>}
           </div>
         </div>
-        {savedName.trim() && !editingName && (
-          <button class="circle-btn press" style={{ padding: 10, fontSize: 16 }} onClick={() => { setNameInput(savedName); setEditingName(true); }} aria-label="Change name">
-            <Icon name="edit" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            class="circle-btn press"
+            style={{ padding: 10, fontSize: 16 }}
+            onClick={toggleTheme}
+            aria-label={theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title="Toggle light/dark mode"
+          >
+            <Icon name={theme.value === 'dark' ? 'sun' : 'moon'} />
           </button>
-        )}
+          {savedName.trim() && !editingName && (
+            <button class="circle-btn press" style={{ padding: 10, fontSize: 16 }} onClick={() => { setNameInput(savedName); setEditingName(true); }} aria-label="Change name">
+              <Icon name="edit" />
+            </button>
+          )}
+        </div>
       </header>
 
       {editingName ? (

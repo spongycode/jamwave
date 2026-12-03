@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -246,15 +248,8 @@ fun RoomScreen(
         lyricsFullscreen = false
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF131629), BgDark, BgDark),
-                ),
-            ),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        AtmosphericOledBackdrop()
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -543,6 +538,7 @@ private fun SearchLauncherPill(
         border = BorderStroke(1.dp, BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -1050,18 +1046,43 @@ private fun PlayerStage(
         (displayedPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
+    val ambientAlpha by animateFloatAsState(
+        targetValue = if (track != null) 0.18f else 0f,
+        animationSpec = tween(durationMillis = 450),
+        label = "playerAmbientGlow",
+    )
+
     Surface(
-        color = CardDark,
-        shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, BorderSubtle),
+        color = CardDark.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(
+            1.dp,
+            if (track != null) AccentViolet.copy(alpha = 0.28f) else BorderSubtle,
+        ),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 15.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (ambientAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    AccentViolet.copy(alpha = ambientAlpha),
+                                    SyncMint.copy(alpha = ambientAlpha * 0.28f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp),
+            ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1218,7 +1239,7 @@ private fun PlayerStage(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(CircleShape)
-                        .background(if (track != null) Color.White else CardElevated)
+                        .background(if (track != null) TextPrimary else CardElevated)
                         .clickable(enabled = track != null) { JamWaveCoordinator.togglePlayPause() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1280,6 +1301,7 @@ private fun PlayerStage(
                 }
             }
         }
+        }
     }
 }
 
@@ -1332,13 +1354,17 @@ private fun MinimalScrubber(
             },
         contentAlignment = Alignment.Center,
     ) {
+        val trackColor = BorderSubtle
+        val accentStart = AccentViolet
+        val accentEnd = AccentSoft
+        val thumbColor = TextPrimary
         Canvas(modifier = Modifier.fillMaxWidth().height(16.dp)) {
             val h = trackHeight.toPx()
             val y = (size.height - h) / 2f
             val corner = CornerRadius(h / 2f, h / 2f)
 
             drawRoundRect(
-                color = BorderSubtle,
+                color = trackColor,
                 topLeft = Offset(0f, y),
                 size = Size(size.width, h),
                 cornerRadius = corner,
@@ -1348,7 +1374,7 @@ private fun MinimalScrubber(
             val fillWidth = (size.width * clamped).coerceAtLeast(0f)
             if (fillWidth > 0f) {
                 drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(AccentViolet, AccentSoft)),
+                    brush = Brush.horizontalGradient(listOf(accentStart, accentEnd)),
                     topLeft = Offset(0f, y),
                     size = Size(fillWidth, h),
                     cornerRadius = corner,
@@ -1359,7 +1385,7 @@ private fun MinimalScrubber(
                 val radiusPx = thumbRadius.toPx()
                 val cx = fillWidth.coerceIn(radiusPx, (size.width - radiusPx).coerceAtLeast(radiusPx))
                 drawCircle(
-                    color = Color.White,
+                    color = thumbColor,
                     radius = radiusPx,
                     center = Offset(cx, size.height / 2f),
                 )
@@ -2345,7 +2371,7 @@ private fun FullScreenLyricsOverlay(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(if (track != null) Color.White else CardElevated)
+                                .background(if (track != null) TextPrimary else CardElevated)
                                 .clickable(enabled = track != null, onClick = onTogglePlayPause),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -2485,7 +2511,7 @@ private fun SyncedLyricsList(
                             ),
                             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
                             color = when {
-                                isActive && line.text.isNotBlank() -> Color.White
+                                isActive && line.text.isNotBlank() -> TextPrimary
                                 isActive -> AccentSoft
                                 isPast -> TextMuted.copy(alpha = 0.48f)
                                 else -> TextPrimary.copy(alpha = 0.74f)
