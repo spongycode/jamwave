@@ -104,12 +104,12 @@ EXTRA_POOLS: list[Persona] = [
 
 # Additional permanent public mock rooms (room_code, pool_key, bot_names).
 MOCK_ROOMS: list[tuple[str, str, list[str]]] = [
-    ("POPHITS", "hollywood", ["maya", "liam", "zoe", "noah", "chloe"]),
-    ("DESIVIBE", "bollywood", ["kabir", "ananya", "rohan", "meera", "isha", "dev"]),
-    ("LOFICHIL", "lofi", ["sora", "milo", "yuki"]),
-    ("ROCKCLUB", "rock", ["alex", "sam", "nina", "leo"]),
-    ("HIPHOPFM", "hiphop", ["jay", "aria", "troy", "kehl", "omar", "tara", "cole"]),
-    ("NIGHTMIX", "arabic", ["elena", "tariq"]),
+    ("K7M9X2", "hollywood", ["maya", "liam", "zoe", "noah", "chloe"]),
+    ("R4T8P3W", "bollywood", ["kabir", "ananya", "rohan", "meera", "isha", "dev"]),
+    ("N2Q6V9", "lofi", ["sora", "milo", "yuki"]),
+    ("B5J8L2K", "rock", ["alex", "sam", "nina", "leo"]),
+    ("F3W9C7", "hiphop", ["jay", "aria", "troy", "kehl", "omar", "tara", "cole"]),
+    ("M8D4Z6", "arabic", ["elena", "tariq"]),
 ]
 
 
