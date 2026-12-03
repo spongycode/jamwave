@@ -237,7 +237,7 @@ class Bot:
         self.state, self.state_at = msg, time.monotonic()
         if msg.get("hostToken"):
             self.host_token = str(msg["hostToken"])
-        if self.is_host and self.host_token and not msg.get("isPublic"):
+        if self.host_token and not msg.get("isPublic"):
             await self.send({"type": "CMD_SET_PUBLIC", "isPublic": True, "hostToken": self.host_token})
         cur = self.current()
         if cur and msg.get("status") == "BUFFERING" and self.ready_for != cur["queueItemId"]:
