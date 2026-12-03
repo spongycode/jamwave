@@ -495,13 +495,21 @@ def test_websocket_add_tracks_caps_and_validates() -> None:
 
 def test_unnormalized_room_code_member_leaves_cleanly() -> None:
     # Regression: "/ws/abc-12" joined room ABC12 but disconnect looked up "ABC-12", leaving a ghost.
+    import time as _time
+
     server_main.hub.room_creates.clear()
     with TestClient(server_main.app) as client:
         with client.websocket_connect("/ws/abc-12?clientId=g1&name=Ghost&create=true") as ws:
             assert ws.receive_json()["roomCode"] == "ABC12"
             ws.send_json({"type": "CMD_RENAME", "name": "Renamed"})
             assert ws.receive_json()["members"][0]["name"] == "Renamed"
+        deadline = _time.monotonic() + 1.0
         room = server_main.hub.rooms.get("ABC12")
+        while _time.monotonic() < deadline and (
+            room is None or "g1" in room.members or "ABC12" not in server_main.hub.cleanup_tasks
+        ):
+            _time.sleep(0.01)
+            room = server_main.hub.rooms.get("ABC12")
         assert room is not None and "g1" not in room.members
         assert "ABC12" in server_main.hub.cleanup_tasks
 
