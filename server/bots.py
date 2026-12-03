@@ -104,12 +104,9 @@ EXTRA_POOLS: list[Persona] = [
 
 # Additional permanent public mock rooms (room_code, pool_key, bot_names).
 MOCK_ROOMS: list[tuple[str, str, list[str]]] = [
-    ("K7M9X2", "hollywood", ["maya", "liam", "zoe", "noah", "chloe"]),
-    ("R4T8P3W", "bollywood", ["kabir", "ananya", "rohan", "meera", "isha", "dev"]),
-    ("N2Q6V9", "lofi", ["sora", "milo", "yuki"]),
-    ("B5J8L2K", "rock", ["alex", "sam", "nina", "leo"]),
-    ("F3W9C7", "hiphop", ["jay", "aria", "troy", "kehl", "omar", "tara", "cole"]),
-    ("M8D4Z6", "arabic", ["elena", "tariq"]),
+    ("F3W9C7", "hiphop", ["jay", "aria", "troy", "kehl", "omar", "tara", "cole", "zayn", "nina", "reid", "sana", "kobe"]),
+    ("R4T8P3W", "bollywood", ["kabir", "ananya", "rohan", "meera", "isha", "dev", "riya", "arjun", "tanya", "vikram", "simran"]),
+    ("K7M9X2", "hollywood", ["maya", "liam", "zoe", "noah", "chloe", "ethan", "sofia", "lucas", "emma", "oliver"]),
 ]
 
 
@@ -327,6 +324,8 @@ class Bot:
         n = len(queue)
         if n < QUEUE_MIN:
             return await self.add_own()
+        if s.get("status") == "PAUSED":
+            return await self.play()
         weights = {
             "add_own": 30 if n < QUEUE_MAX else 0,
             "add_suggested": 15 if n < QUEUE_MAX and s.get("suggestions") else 0,
@@ -338,6 +337,10 @@ class Bot:
         }
         action = random.choices(list(weights), weights=list(weights.values()))[0]
         await getattr(self, action)()
+
+    async def play(self) -> None:
+        await self.send({"type": "CMD_PLAY", "baseStateVersion": self.version()})
+        log.info("%s resumes playback", self.persona.name)
 
     async def add_own(self) -> None:
         if not self.pool:
