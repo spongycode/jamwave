@@ -8,15 +8,16 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val gitTagVersion = providers.exec {
-    commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v*.*.*")
-    isIgnoreExitValue = true
-}.standardOutput.asText.map { raw ->
-    raw.trim().removePrefix("v").takeIf { it.matches(Regex("""\d{1,2}\.\d{1,2}\.\d{1,2}""")) }
-}
-val computedVersionName = providers.gradleProperty("jamwave.versionName")
-    .orElse(gitTagVersion.map { it ?: "0.0.0" })
-    .get()
+val computedVersionName = providers.gradleProperty("jamwave.versionName").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: providers.exec {
+        commandLine("git", "describe", "--tags", "--abbrev=0", "--match", "v*.*.*")
+        isIgnoreExitValue = true
+    }.standardOutput.asText.orNull
+        ?.trim()
+        ?.removePrefix("v")
+        ?.takeIf { it.matches(Regex("""\d{1,2}\.\d{1,2}\.\d{1,2}""")) }
+    ?: "0.0.0"
 val versionParts = computedVersionName.split(".").map { it.toIntOrNull() ?: error("Bad version: $computedVersionName") }
 require(versionParts.size == 3 && versionParts.all { it in 0..99 }) { "Version must be X.Y.Z with parts 0-99: $computedVersionName" }
 val computedVersionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]
