@@ -515,9 +515,11 @@ img { display: block; }
 .lobby-list { display: flex; flex-direction: column; gap: 8px; }
 .lobby-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; text-align: left; transition: border-color 0.16s, background-color 0.16s; }
 .lobby-row:hover { border-color: var(--accent-45); background: var(--card-2); }
-.lobby-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
-.lobby-row-top { display: flex; align-items: center; gap: 8px; }
-.lobby-code { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--text); }
+.lobby-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.lobby-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lobby-song { font-size: 14px; font-weight: 600; color: var(--text); min-width: 0; }
+.lobby-sub { display: flex; align-items: center; gap: 6px; }
+.lobby-code { font-weight: 600; letter-spacing: 0.8px; }
 .lobby-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); color: var(--muted); }
 .lobby-tag .icon { font-size: 11px; }
 .lobby-tag.pub { background: var(--accent-22); border-color: var(--accent-45); color: var(--accent-soft); }

@@ -165,17 +165,19 @@ export function JoinScreen() {
                   >
                     <div class="lobby-row-main">
                       <div class="lobby-row-top">
-                        <span class="lobby-code">{r.roomCode}</span>
+                        <span class="lobby-song ellipsis">
+                          {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                        </span>
                         <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`}>
                           <Icon name={r.isPublic ? 'globe' : 'lock'} />
                           {r.isPublic ? 'Public' : 'Private'}
                         </span>
                       </div>
-                      <div class="t-body-s muted ellipsis">
-                        {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                      <div class="t-label-s muted lobby-sub">
+                        <span class="lobby-code">{r.roomCode}</span>
+                        <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
                       </div>
                     </div>
-                    <span class="t-label-s muted lobby-count">{r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
                   </button>
                 ))}
               </div>
@@ -206,14 +208,16 @@ export function JoinScreen() {
                   >
                     <div class="lobby-row-main">
                       <div class="lobby-row-top">
-                        <span class="lobby-code">{r.roomCode}</span>
-                        {r.isPlaying && <span class="dot" style={{ background: 'var(--mint)' }} />}
+                        {r.isPlaying && <span class="dot" style={{ background: 'var(--mint)', flex: 'none' }} />}
+                        <span class="lobby-song ellipsis">
+                          {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                        </span>
                       </div>
-                      <div class="t-body-s muted ellipsis">
-                        {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                      <div class="t-label-s muted lobby-sub">
+                        <span class="lobby-code">{r.roomCode}</span>
+                        <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
                       </div>
                     </div>
-                    <span class="t-label-s muted lobby-count">{r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
                   </button>
                 ))}
               </div>

@@ -655,18 +655,31 @@ private fun LobbyRoomSection(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                val songLabel = room.trackTitle?.let { titleText ->
+                                    if (!room.trackArtist.isNullOrBlank()) "$titleText · ${room.trackArtist}" else titleText
+                                } ?: "Nothing playing"
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
+                                    if (!showVisibilityBadge && room.isPlaying) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(SyncMint),
+                                        )
+                                    }
                                     Text(
-                                        text = room.roomCode,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 1.sp,
+                                        text = songLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
                                     )
                                     if (showVisibilityBadge) {
                                         Surface(
@@ -695,32 +708,15 @@ private fun LobbyRoomSection(
                                                 )
                                             }
                                         }
-                                    } else if (room.isPlaying) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SyncMint),
-                                        )
                                     }
                                 }
-                                val subtitle = room.trackTitle?.let { titleText ->
-                                    if (!room.trackArtist.isNullOrBlank()) "$titleText · ${room.trackArtist}" else titleText
-                                } ?: "Nothing playing"
                                 Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${room.roomCode} · ${room.memberCount} ${if (room.memberCount == 1) "listener" else "listeners"}",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = TextMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    letterSpacing = 0.4.sp,
                                 )
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "${room.memberCount} ${if (room.memberCount == 1) "listener" else "listeners"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                            )
                         }
                     }
                 }
