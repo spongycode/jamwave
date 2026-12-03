@@ -88,6 +88,30 @@ PERSONAS: list[Persona] = [
     ]),
 ]
 
+EXTRA_POOLS: list[Persona] = [
+    Persona("lofi", "lofi", [
+        "Lofi Girl", "Nujabes", "Jinsang", "Idealism", "Kupla", "eevee", "Joji", "keshi",
+    ]),
+    Persona("rock", "rock", [
+        "Queen", "Coldplay", "Arctic Monkeys", "Linkin Park", "Nirvana", "Foo Fighters",
+        "The Killers", "Muse", "Green Day", "Red Hot Chili Peppers",
+    ]),
+    Persona("hiphop", "hiphop", [
+        "Drake", "Kendrick Lamar", "Travis Scott", "J. Cole", "Kanye West", "SZA",
+        "Post Malone", "The Weeknd", "21 Savage", "Metro Boomin",
+    ]),
+]
+
+# Additional permanent public mock rooms (room_code, pool_key, bot_names).
+MOCK_ROOMS: list[tuple[str, str, list[str]]] = [
+    ("POPHITS", "hollywood", ["maya", "liam", "zoe", "noah", "chloe"]),
+    ("DESIVIBE", "bollywood", ["kabir", "ananya", "rohan", "meera", "isha", "dev"]),
+    ("LOFICHIL", "lofi", ["sora", "milo", "yuki"]),
+    ("ROCKCLUB", "rock", ["alex", "sam", "nina", "leo"]),
+    ("HIPHOPFM", "hiphop", ["jay", "aria", "troy", "kehl", "omar", "tara", "cole"]),
+    ("NIGHTMIX", "arabic", ["elena", "tariq"]),
+]
+
 
 # ---------- song pools ----------
 
@@ -110,8 +134,13 @@ def _track(t: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def build_pools(api_base: str, cache_path: Path) -> dict[str, list[dict[str, Any]]]:
+def build_pools(
+    api_base: str,
+    cache_path: Path,
+    specs: list[Persona] | None = None,
+) -> dict[str, list[dict[str, Any]]]:
     """Returns {persona key: [track]}; reuses the cache when it's fresh and complete."""
+    target_specs = specs or PERSONAS
     cache: dict[str, Any] = {}
     if cache_path.exists():
         try:
@@ -119,14 +148,14 @@ def build_pools(api_base: str, cache_path: Path) -> dict[str, list[dict[str, Any
         except (OSError, json.JSONDecodeError):
             cache = {}
     fresh = time.time() - float(cache.get("builtAt", 0)) < POOL_TTL_SECONDS
-    pools: dict[str, list[dict[str, Any]]] = cache.get("pools", {}) if fresh else {}
-    if fresh and all(len(pools.get(p.key, [])) >= 20 for p in PERSONAS):
+    old = cache.get("pools", {}) if isinstance(cache.get("pools"), dict) else {}
+    pools: dict[str, list[dict[str, Any]]] = dict(old) if fresh else {}
+    missing = [p for p in target_specs if not (fresh and len(pools.get(p.key, [])) >= 20)]
+    if not missing:
         return pools
 
-    log.info("building song pools from %s (one search per artist)", api_base)
-    old = cache.get("pools", {})
-    pools = {}
-    for p in PERSONAS:
+    log.info("building %d song pool(s) from %s (one search per artist)", len(missing), api_base)
+    for p in missing:
         seen: set[str] = set()
         songs: list[dict[str, Any]] = []
         for artist in p.artists:
@@ -163,6 +192,7 @@ class Bot:
     is_host: bool  # tops up Suggested and reports track ends
     min_wait: float
     max_wait: float
+    client_key: str = ""
     state: dict[str, Any] | None = None
     state_at: float = 0.0  # time.monotonic() when `state` arrived
     ready_for: str | None = None
@@ -175,7 +205,7 @@ class Bot:
 
     @property
     def client_id(self) -> str:
-        return f"bot-{self.persona.key}"
+        return f"bot-{self.client_key or self.persona.key}"
 
     # --- room state helpers ---
     def current(self) -> dict[str, Any] | None:
@@ -373,8 +403,9 @@ async def main() -> None:
     ap.add_argument("--server", default="http://127.0.0.1:8000", help="sync server base URL (default: a local server)")
     ap.add_argument("--api", default="https://jamwave.pages.dev", help="web player base URL (search API)")
     ap.add_argument("--cache", default=str(Path(__file__).with_name("bot_pools.json")), help="song pool cache file")
-    ap.add_argument("--min-wait", type=float, default=35.0, help="seconds between a bot's actions (min)")
-    ap.add_argument("--max-wait", type=float, default=75.0, help="seconds between a bot's actions (max)")
+    ap.add_argument("--min-wait", type=float, default=90.0, help="seconds between a bot's actions (min)")
+    ap.add_argument("--max-wait", type=float, default=420.0, help="seconds between a bot's actions (max)")
+    ap.add_argument("--mock-rooms", action="store_true", help="also run the extra public mock rooms")
     args = ap.parse_args()
     if not args.room:
         ap.error("pass --room or set JAMWAVE_BOT_ROOM")
@@ -383,17 +414,36 @@ async def main() -> None:
     room = "".join(ch for ch in args.room.upper() if ch.isalnum())[:8]
     base = args.server.rstrip("/")
     ws_base = "wss://" + base[8:] if base.startswith("https://") else "ws://" + base.removeprefix("http://")
-    pools = await asyncio.to_thread(build_pools, args.api.rstrip("/"), Path(args.cache))
+    specs = PERSONAS + (EXTRA_POOLS if args.mock_rooms else [])
+    pools = await asyncio.to_thread(build_pools, args.api.rstrip("/"), Path(args.cache), specs)
     bots = [
         Bot(p, pools.get(p.key, []), f"{ws_base}/ws/{room}", args.api.rstrip("/"), is_host=(i == 0),
             min_wait=args.min_wait, max_wait=args.max_wait)
         for i, p in enumerate(PERSONAS)
     ]
-    log.info("room %s on %s", room, base)
+    if args.mock_rooms:
+        for mock_code, pool_key, names in MOCK_ROOMS:
+            if mock_code == room:
+                continue
+            pool = pools.get(pool_key, [])
+            for i, bot_name in enumerate(names):
+                bots.append(
+                    Bot(
+                        Persona(pool_key, bot_name, []),
+                        pool,
+                        f"{ws_base}/ws/{mock_code}",
+                        args.api.rstrip("/"),
+                        is_host=(i == 0),
+                        min_wait=args.min_wait,
+                        max_wait=args.max_wait,
+                        client_key=f"{mock_code.lower()}-{i}",
+                    )
+                )
+    log.info("room %s on %s (%d bots total)", room, base, len(bots))
     runners = []
     for i, b in enumerate(bots):
         if i:
-            await asyncio.sleep(1.5)  # the first bot creates the room
+            await asyncio.sleep(0.6)  # stagger joins so each room's first bot creates it cleanly
         runners.append(asyncio.create_task(b.run()))
     await asyncio.gather(*runners)
 
