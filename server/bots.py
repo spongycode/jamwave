@@ -196,6 +196,7 @@ class Bot:
     ended_for: str | None = None
     suggested_for: str | None = None
     host_token: str | None = None
+    intentional_leave: bool = False
     ws: Any = None
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
     background: set[asyncio.Task[Any]] = field(default_factory=set)
@@ -252,6 +253,10 @@ class Bot:
                 for t in self.tasks:
                     t.cancel()
                 self.tasks = []
+            if self.intentional_leave:
+                self.intentional_leave = False
+                await asyncio.sleep(random.uniform(120, 360))
+                continue
             await asyncio.sleep(backoff + random.random())
             backoff = min(backoff * 2, 30.0)
 
@@ -326,6 +331,11 @@ class Bot:
             return await self.add_own()
         if s.get("status") == "PAUSED":
             return await self.play()
+        if not self.is_host and self.ws is not None and random.random() < 0.05:
+            self.intentional_leave = True
+            log.info("%s leaves for a bit", self.persona.name)
+            await self.ws.close()
+            return
         weights = {
             "add_own": 30 if n < QUEUE_MAX else 0,
             "add_suggested": 15 if n < QUEUE_MAX and s.get("suggestions") else 0,
