@@ -25,9 +25,11 @@
   <script>
     (function() {
       try {
-        var s = localStorage.getItem('jamwave_theme');
-        var d = s ? s === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var m = localStorage.getItem('jamwave_theme');
+        var d = m === 'dark' ? true : m === 'light' ? false : window.matchMedia('(prefers-color-scheme: dark)').matches;
         document.documentElement.dataset.theme = d ? 'dark' : 'light';
+        var p = localStorage.getItem('jamwave_theme_name') || 'rose';
+        document.documentElement.dataset.palette = p;
       } catch (e) {}
     })();
   </script>

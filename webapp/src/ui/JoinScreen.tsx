@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import * as s from '../store';
 import { DEFAULT_SERVER_URL, sameServer, serverHost } from '../lib/links';
-import { theme, toggleTheme } from '../lib/theme';
 import { Icon } from './icons';
+import { ThemeDialog } from './common';
 
 const isAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
@@ -13,6 +13,7 @@ export function JoinScreen() {
   const [nameInput, setNameInput] = useState(savedName);
   const [code, setCode] = useState(invite?.roomCode ?? '');
   const [showServer, setShowServer] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const joining = s.isJoining.value;
   const joinError = s.joinError.value;
   const saved = s.savedRoom();
@@ -53,11 +54,11 @@ export function JoinScreen() {
           <button
             class="circle-btn press"
             style={{ padding: 10, fontSize: 16 }}
-            onClick={toggleTheme}
-            aria-label={theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title="Toggle light/dark mode"
+            onClick={() => setThemeOpen(true)}
+            aria-label="Appearance and theme"
+            title="Theme"
           >
-            <Icon name={theme.value === 'dark' ? 'sun' : 'moon'} />
+            <Icon name="palette" />
           </button>
           {savedName.trim() && !editingName && (
             <button class="circle-btn press" style={{ padding: 10, fontSize: 16 }} onClick={() => { setNameInput(savedName); setEditingName(true); }} aria-label="Change name">
@@ -103,7 +104,7 @@ export function JoinScreen() {
             <h2 class="t-title-m" style={{ margin: 0 }}>Start a session</h2>
             <div class="t-body-s muted">Instant room with auto-generated code</div>
           </div>
-          <button class="btn-primary press t-title-m" style={{ height: 54, color: '#fff' }} disabled={joining} onClick={() => s.createRoom()}>
+          <button class="btn-primary press t-title-m" style={{ height: 54 }} disabled={joining} onClick={() => s.createRoom()}>
             <span style={{ fontSize: 20, display: 'flex' }}><Icon name="add" /></span>
             Create Room
           </button>
@@ -177,6 +178,7 @@ export function JoinScreen() {
         </footer>
       )}
     </main>
+    {themeOpen && <ThemeDialog onClose={() => setThemeOpen(false)} />}
     </div>
   );
 }

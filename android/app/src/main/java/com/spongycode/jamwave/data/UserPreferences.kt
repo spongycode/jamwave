@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.spongycode.jamwave.BuildConfig
 import com.spongycode.jamwave.ui.ThemePreference
+import com.spongycode.jamwave.ui.ThemeStyle
 import java.util.UUID
 
 /**
@@ -65,6 +66,15 @@ class UserPreferences(context: Context) {
         prefs.edit().putString(KEY_THEME_PREFERENCE, pref.name).apply()
     }
 
+    fun getThemeStyle(): ThemeStyle {
+        val raw = prefs.getString(KEY_THEME_STYLE, null) ?: return ThemeStyle.ROSE
+        return ThemeStyle.entries.firstOrNull { it.name == raw } ?: ThemeStyle.ROSE
+    }
+
+    fun saveThemeStyle(style: ThemeStyle) {
+        prefs.edit().putString(KEY_THEME_STYLE, style.name).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "jamwave_prefs"
         private const val KEY_CLIENT_ID = "client_id"
@@ -72,6 +82,7 @@ class UserPreferences(context: Context) {
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_REMOTE_SERVER_URL = "remote_server_url"
         private const val KEY_THEME_PREFERENCE = "theme_preference"
+        private const val KEY_THEME_STYLE = "theme_style"
         private const val LEGACY_DEFAULT_SERVER_URL = "http://140.238.245.51:8000"
 
         /**

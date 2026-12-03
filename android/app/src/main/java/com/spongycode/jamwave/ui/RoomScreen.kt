@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
@@ -175,6 +176,7 @@ fun RoomScreen(
     var renameDialogOpen by remember { mutableStateOf(false) }
     var shareDialogOpen by remember { mutableStateOf(false) }
     var saveQueueDialogOpen by remember { mutableStateOf(false) }
+    var themeDialogOpen by remember { mutableStateOf(false) }
     var lyricsVisible by remember { mutableStateOf(true) }
     var lyricsFullscreen by remember { mutableStateOf(false) }
     var searchInput by remember { mutableStateOf(uiState.searchQuery) }
@@ -262,6 +264,7 @@ fun RoomScreen(
                 uiState = uiState,
                 onShareClick = { shareDialogOpen = true },
                 onRenameClick = { renameDialogOpen = true },
+                onThemeClick = { themeDialogOpen = true },
                 onLeave = onLeave,
             )
 
@@ -476,6 +479,16 @@ fun RoomScreen(
                         showStyledToast(message = "Renamed to $clean")
                     }
                 },
+            )
+        }
+
+        if (themeDialogOpen) {
+            ThemePickerDialog(
+                themePreference = uiState.themePreference,
+                themeStyle = uiState.themeStyle,
+                onSelectPreference = { JamWaveCoordinator.setThemePreference(it) },
+                onSelectStyle = { JamWaveCoordinator.setThemeStyle(it) },
+                onDismiss = { themeDialogOpen = false },
             )
         }
 
@@ -868,6 +881,7 @@ private fun RoomTopBar(
     uiState: JamWaveUiState,
     onShareClick: () -> Unit,
     onRenameClick: () -> Unit,
+    onThemeClick: () -> Unit,
     onLeave: () -> Unit,
 ) {
     Row(
@@ -940,6 +954,22 @@ private fun RoomTopBar(
                         color = TextPrimary,
                     )
                 }
+            }
+
+            Surface(
+                color = CardDark,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.clickable(onClick = onThemeClick),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Palette,
+                    contentDescription = "Appearance and theme",
+                    tint = TextMuted,
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .size(16.dp),
+                )
             }
 
             Surface(

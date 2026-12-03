@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import * as s from '../store';
 import { safeThumbnailUrl } from '../lib/links';
+import { THEMES, resolveDark, setThemeMode, setThemeName, themeMode, themeName } from '../lib/theme';
+import { Icon } from './icons';
 
 export function formatDuration(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
@@ -83,4 +85,51 @@ export function Dialog({ onClose, label, children }: { onClose: () => void; labe
 /** Escape closes the topmost overlay (stands in for Android's system back). */
 export function useEscape(active: boolean, onEscape: () => void): void {
   useEscapeLayer(active, onEscape);
+}
+
+/** Shared Light/Dark + Palette picker modal used on both Join and Room screens. */
+export function ThemeDialog({ onClose }: { onClose: () => void }) {
+  const mode = themeMode.value;
+  const active = themeName.value;
+  const isDark = resolveDark(mode);
+  return (
+    <Dialog onClose={onClose} label="Theme">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 class="t-title-m" style={{ margin: 0 }}>Appearance</h2>
+        <button class="press" style={{ fontSize: 20, color: 'var(--muted)', display: 'flex' }} onClick={onClose} aria-label="Close">
+          <Icon name="close" />
+        </button>
+      </div>
+      <div class="mode-seg" role="group" aria-label="Brightness mode">
+        {(['system', 'light', 'dark'] as const).map((m) => (
+          <button
+            key={m}
+            class={`mode-btn press ${mode === m ? 'on' : ''}`}
+            onClick={() => setThemeMode(m)}
+            aria-pressed={mode === m}
+          >
+            {m === 'system' ? 'Auto' : m === 'light' ? 'Light' : 'Dark'}
+          </button>
+        ))}
+      </div>
+      <div class="theme-grid" role="radiogroup" aria-label="Color theme">
+        {THEMES.map((t) => {
+          const selected = active === t.id;
+          const swatch = isDark ? t.darkSwatch : t.lightSwatch;
+          return (
+            <button
+              key={t.id}
+              class={`theme-item press ${selected ? 'on' : ''}`}
+              role="radio"
+              aria-checked={selected}
+              onClick={() => setThemeName(t.id)}
+            >
+              <span class="theme-swatch" style={{ background: swatch }} aria-hidden="true" />
+              <span class="t-body-s" style={{ fontWeight: selected ? 700 : 500 }}>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
 }

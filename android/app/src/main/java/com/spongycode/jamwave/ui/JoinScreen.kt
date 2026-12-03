@@ -27,11 +27,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -77,11 +75,13 @@ fun JoinScreen(
     savedName: String,
     initialServerUrl: String,
     themePreference: ThemePreference = ThemePreference.SYSTEM,
+    themeStyle: ThemeStyle = ThemeStyle.ROSE,
     pendingInvite: DeepLinkInvite? = null,
     isJoiningRoom: Boolean = false,
     joinError: String? = null,
     updateState: AppUpdateUiState = AppUpdateUiState.Idle,
-    onCycleTheme: () -> Unit = {},
+    onSelectThemePreference: (ThemePreference) -> Unit = {},
+    onSelectThemeStyle: (ThemeStyle) -> Unit = {},
     onClearJoinError: () -> Unit = {},
     onClearPendingInvite: () -> Unit = {},
     onCheckForUpdate: (serverUrl: String) -> Unit = {},
@@ -114,6 +114,7 @@ fun JoinScreen(
         mutableStateOf(initialServerUrl)
     }
     var showServerSettings by rememberSaveable { mutableStateOf(false) }
+    var showThemePicker by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         AtmosphericOledBackdrop()
@@ -186,15 +187,11 @@ fun JoinScreen(
                         color = CardDark,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, BorderSubtle),
-                        modifier = Modifier.clickable(onClick = onCycleTheme),
+                        modifier = Modifier.clickable { showThemePicker = true },
                     ) {
                         Icon(
-                            imageVector = when (themePreference) {
-                                ThemePreference.SYSTEM -> Icons.Rounded.BrightnessAuto
-                                ThemePreference.LIGHT -> Icons.Rounded.LightMode
-                                ThemePreference.DARK -> Icons.Rounded.DarkMode
-                            },
-                            contentDescription = "Switch theme (${themePreference.name.lowercase()})",
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Appearance and theme",
                             tint = TextMuted,
                             modifier = Modifier
                                 .padding(10.dp)
@@ -522,6 +519,16 @@ fun JoinScreen(
             }
         }
         }
+    }
+
+    if (showThemePicker) {
+        ThemePickerDialog(
+            themePreference = themePreference,
+            themeStyle = themeStyle,
+            onSelectPreference = onSelectThemePreference,
+            onSelectStyle = onSelectThemeStyle,
+            onDismiss = { showThemePicker = false },
+        )
     }
 }
 

@@ -56,17 +56,22 @@ class MainActivity : ComponentActivity() {
                 }
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
             }
-            JamWaveTheme(themePreference = uiState.themePreference) {
+            JamWaveTheme(
+                themePreference = uiState.themePreference,
+                themeStyle = uiState.themeStyle,
+            ) {
                 if (!uiState.inRoom) {
                     JoinScreen(
                         savedName = uiState.displayName,
                         initialServerUrl = uiState.serverUrl,
                         themePreference = uiState.themePreference,
+                        themeStyle = uiState.themeStyle,
                         pendingInvite = uiState.pendingInvite,
                         isJoiningRoom = uiState.isJoiningRoom,
                         joinError = uiState.joinError,
                         updateState = uiState.updateState,
-                        onCycleTheme = { JamWaveCoordinator.cycleThemePreference() },
+                        onSelectThemePreference = { JamWaveCoordinator.setThemePreference(it) },
+                        onSelectThemeStyle = { JamWaveCoordinator.setThemeStyle(it) },
                         onClearJoinError = { JamWaveCoordinator.clearJoinError() },
                         onClearPendingInvite = { JamWaveCoordinator.setPendingInvite(null) },
                         onCheckForUpdate = {

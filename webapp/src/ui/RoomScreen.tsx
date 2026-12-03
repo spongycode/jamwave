@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as s from '../store';
 import { buildShareInviteUrl } from '../lib/links';
-import { theme, toggleTheme } from '../lib/theme';
 import { Icon } from './icons';
-import { Dialog } from './common';
+import { Dialog, ThemeDialog } from './common';
 import { PlayerStage } from './Player';
 import { FullScreenLyrics, InlineLyrics } from './Lyrics';
 import { SearchOverlay, SearchPill } from './Search';
 import { UpNext } from './Queue';
 
-function TopBar({ onShare, onRename }: { onShare: () => void; onRename: () => void }) {
+function TopBar({ onShare, onRename, onTheme }: { onShare: () => void; onRename: () => void; onTheme: () => void }) {
   const conn = s.connection.value;
   const name = s.displayName.value;
   const [dot, text] =
@@ -30,11 +29,11 @@ function TopBar({ onShare, onRename }: { onShare: () => void; onRename: () => vo
         <button
           class="circle-btn press"
           style={{ padding: 8, fontSize: 16 }}
-          onClick={toggleTheme}
-          aria-label={theme.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          title="Toggle light/dark mode"
+          onClick={onTheme}
+          aria-label="Appearance and theme"
+          title="Theme"
         >
-          <Icon name={theme.value === 'dark' ? 'sun' : 'moon'} />
+          <Icon name="palette" />
         </button>
         <button class="circle-btn press" style={{ padding: 8, fontSize: 16 }} onClick={() => s.leaveRoom()} aria-label="Leave room">
           <Icon name="exit" />
@@ -147,7 +146,7 @@ export function RoomScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [lyricsVisible, setLyricsVisible] = useState(true);
   const [lyricsFull, setLyricsFull] = useState(false);
-  const [dialog, setDialog] = useState<'share' | 'rename' | null>(null);
+  const [dialog, setDialog] = useState<'share' | 'rename' | 'theme' | null>(null);
   const t = s.track.value;
 
   useEffect(() => {
@@ -171,7 +170,7 @@ export function RoomScreen() {
   return (
     <main class="room">
       <div class="room-grid">
-        <TopBar onShare={() => setDialog('share')} onRename={() => setDialog('rename')} />
+        <TopBar onShare={() => setDialog('share')} onRename={() => setDialog('rename')} onTheme={() => setDialog('theme')} />
         <Listeners />
         <div class="room-col left">
           <PlayerStage lyricsVisible={lyricsVisible} onToggleLyrics={() => setLyricsVisible(!lyricsVisible)} />
@@ -186,6 +185,7 @@ export function RoomScreen() {
       {searchOpen && <SearchOverlay onClose={() => setSearchOpen(false)} />}
       {dialog === 'share' && <ShareDialog onClose={() => setDialog(null)} />}
       {dialog === 'rename' && <RenameDialog onClose={() => setDialog(null)} />}
+      {dialog === 'theme' && <ThemeDialog onClose={() => setDialog(null)} />}
     </main>
   );
 }
