@@ -623,7 +623,7 @@ private fun FullScreenSearchOverlay(
                 color = CardDark,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clickable(onClick = onClose),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onClose),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -899,7 +899,7 @@ private fun RoomTopBar(
                 color = CardDark,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clickable(onClick = onShareClick),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onShareClick),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -977,7 +977,7 @@ private fun RoomTopBar(
                 color = CardDark,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clickable(onClick = onRenameClick),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onRenameClick),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -1002,7 +1002,7 @@ private fun RoomTopBar(
                 color = CardDark,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clickable(onClick = onThemeClick),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onThemeClick),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Palette,
@@ -1018,7 +1018,7 @@ private fun RoomTopBar(
                 color = CardDark,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clickable(onClick = onLeave),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onLeave),
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
@@ -2112,7 +2112,7 @@ private fun SearchResultsList(
                             color = CardDark,
                             shape = CircleShape,
                             border = BorderStroke(1.dp, BorderSubtle),
-                            modifier = Modifier.clickable { onQueue(item) },
+                            modifier = Modifier.clip(CircleShape).clickable { onQueue(item) },
                         ) {
                             Icon(
                                 imageVector = if (wasQueued) Icons.Rounded.Check else Icons.Rounded.Add,
@@ -2126,12 +2126,12 @@ private fun SearchResultsList(
                         Surface(
                             color = AccentViolet,
                             shape = CircleShape,
-                            modifier = Modifier.clickable { onPlayNow(item) },
+                            modifier = Modifier.clip(CircleShape).clickable { onPlayNow(item) },
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = "Play now",
-                                tint = Color.White,
+                                tint = OnAccent,
                                 modifier = Modifier
                                     .padding(9.dp)
                                     .size(16.dp),
@@ -2871,7 +2871,10 @@ private fun ShareRoomDialog(
                         .fillMaxWidth()
                         .height(48.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AccentViolet,
+                        contentColor = OnAccent,
+                    ),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -2880,12 +2883,12 @@ private fun ShareRoomDialog(
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = OnAccent,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = "Share link",
-                            color = Color.White,
+                            color = OnAccent,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }

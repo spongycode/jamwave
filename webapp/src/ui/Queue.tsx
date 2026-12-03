@@ -167,14 +167,6 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                       <div class="t-label-s muted ellipsis">{t.artist} • {t.addedBy}</div>
                     </div>
                     <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>
-                    <button
-                      class="row-remove press"
-                      onClick={(e) => { e.stopPropagation(); s.removeTrack(t.queueItemId); }}
-                      aria-label={`Remove ${t.title}`}
-                      title="Remove from queue"
-                    >
-                      <Icon name="close" />
-                    </button>
                     {n > 1 && (
                       <span
                         class="drag-handle"

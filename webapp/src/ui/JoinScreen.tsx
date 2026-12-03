@@ -141,7 +141,7 @@ export function JoinScreen() {
               onKeyDown={(e) => { if (e.key === 'Enter' && canJoin) s.joinRoom(code); }}
             />
             <button class="code-go press" disabled={!canJoin} onClick={() => s.joinRoom(code)} aria-label="Join room">
-              {joining ? <span class="spinner" style={{ color: '#fff' }} /> : <Icon name="arrowForward" />}
+              {joining ? <span class="spinner" style={{ color: 'var(--on-accent)' }} /> : <Icon name="arrowForward" />}
             </button>
           </div>
           {joinError && <div class="t-body-s" style={{ color: 'var(--rose)', padding: '0 4px' }} role="alert">{joinError}</div>}
@@ -154,6 +154,15 @@ export function JoinScreen() {
             <div class="lobby-section">
               <div class="lobby-head">
                 <span class="t-label-s muted">My Rooms</span>
+                <button
+                  class="lobby-refresh press t-label-s"
+                  disabled={roomsLoading}
+                  onClick={() => void s.refreshLobbyRooms()}
+                  aria-label="Refresh rooms"
+                >
+                  <span class={roomsLoading ? 'spin-icon' : ''} style={{ display: 'flex', fontSize: 14 }}><Icon name="refresh" /></span>
+                  Refresh
+                </button>
               </div>
               <div class="lobby-list">
                 {myRooms.map((r) => (
@@ -168,16 +177,16 @@ export function JoinScreen() {
                         <span class="lobby-song ellipsis">
                           {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
                         </span>
-                        <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`}>
-                          <Icon name={r.isPublic ? 'globe' : 'lock'} />
-                          {r.isPublic ? 'Public' : 'Private'}
-                        </span>
                       </div>
                       <div class="t-label-s muted lobby-sub">
                         <span class="lobby-code">{r.roomCode}</span>
                         <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
                       </div>
                     </div>
+                    <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`} style={{ flex: 'none' }}>
+                      <Icon name={r.isPublic ? 'globe' : 'lock'} />
+                      {r.isPublic ? 'Public' : 'Private'}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -187,15 +196,17 @@ export function JoinScreen() {
           <div class="lobby-section">
             <div class="lobby-head">
               <span class="t-label-s muted">Public Rooms</span>
-              <button
-                class="lobby-refresh press t-label-s"
-                disabled={roomsLoading}
-                onClick={() => void s.refreshLobbyRooms()}
-                aria-label="Refresh public rooms"
-              >
-                <span class={roomsLoading ? 'spin-icon' : ''} style={{ display: 'flex', fontSize: 14 }}><Icon name="refresh" /></span>
-                Refresh
-              </button>
+              {myRooms.length === 0 && (
+                <button
+                  class="lobby-refresh press t-label-s"
+                  disabled={roomsLoading}
+                  onClick={() => void s.refreshLobbyRooms()}
+                  aria-label="Refresh public rooms"
+                >
+                  <span class={roomsLoading ? 'spin-icon' : ''} style={{ display: 'flex', fontSize: 14 }}><Icon name="refresh" /></span>
+                  Refresh
+                </button>
+              )}
             </div>
             {publicRooms.length > 0 ? (
               <div class="lobby-list">

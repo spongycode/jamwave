@@ -367,7 +367,7 @@ private fun PlaylistActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (primary) Color.White else TextPrimary,
+                tint = if (primary) OnAccent else TextPrimary,
                 modifier = Modifier.size(17.dp),
             )
             Text(
@@ -375,7 +375,7 @@ private fun PlaylistActionButton(
                 style = MaterialTheme.typography.labelMedium,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (primary) Color.White else TextPrimary,
+                color = if (primary) OnAccent else TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

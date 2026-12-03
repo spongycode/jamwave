@@ -93,7 +93,6 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
 
   return (
     <section class="stage" aria-label="Now playing">
-      {ambientArt && <div class="stage-ambient" style={{ backgroundImage: `url(${ambientArt})` }} aria-hidden="true" />}
       <div class="video">
         {/* Preact never touches this node's children: the engine owns the iframe. */}
         <div class="video-host" ref={hostRef} />
@@ -106,6 +105,7 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
           </button>
         )}
       </div>
+      {ambientArt && <div class="stage-ambient" style={{ backgroundImage: `url(${ambientArt})` }} aria-hidden="true" />}
 
       <div class="np-row">
         <div class="np-text">

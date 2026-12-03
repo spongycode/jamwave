@@ -32,6 +32,47 @@ export async function onRequestGet(context) {
 
   const reqUrl = new URL(context.request.url);
   const customServer = reqUrl.searchParams.get("server");
+  let apiBase = "https://140-238-245-51.sslip.io";
+  if (customServer) {
+    try {
+      const parsed = new URL(customServer);
+      if (parsed.protocol === "https:") apiBase = parsed.origin;
+    } catch (_) {}
+  }
+
+  let ogTitle = `Join JamWave Room ${cleanCode}`;
+  let ogDesc = "Tap to listen together in sync on JamWave.";
+  let ogImage = "https://jamwave.pages.dev/og.png";
+  let ogAlt = "JamWave: listen together, in sync";
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 800);
+    const roomRes = await fetch(`${apiBase}/rooms/${cleanCode}`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (roomRes.ok) {
+      const info = await roomRes.json();
+      const count = Number(info?.memberCount || 0);
+      const countLabel = count > 0 ? `${count} listening • ` : "";
+      if (info?.isPublic && info?.trackTitle) {
+        const track = info.trackArtist ? `${info.trackTitle} · ${info.trackArtist}` : String(info.trackTitle);
+        ogTitle = `${track} — JamWave`;
+        ogDesc = `${countLabel}Live public room ${cleanCode} • Tap to join in sync.`;
+        const vid = String(info.videoId || "");
+        if (/^[A-Za-z0-9_-]{6,20}$/.test(vid)) {
+          ogImage = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+          ogAlt = `${track} on JamWave`;
+        }
+      } else if (count > 0) {
+        ogDesc = `${countLabel}Tap to join in sync on JamWave.`;
+      }
+    }
+  } catch (_) {}
+
+  const safeOgTitle = escapeHtml(ogTitle);
+  const safeOgDesc = escapeHtml(ogDesc);
+  const safeOgImage = escapeHtml(ogImage);
+  const safeOgAlt = escapeHtml(ogAlt);
+
   const deepLink = customServer
     ? `jamwave://join/${cleanCode}?server=${encodeURIComponent(customServer)}`
     : `jamwave://join/${cleanCode}`;
@@ -54,17 +95,19 @@ export async function onRequestGet(context) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Join JamWave Room ${cleanCode}</title>
+  <title>${safeOgTitle}</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" href="/favicon.svg" />
-  <meta property="og:title" content="Join JamWave Room ${cleanCode}" />
-  <meta property="og:description" content="Tap to listen together in sync on JamWave." />
-  <meta property="og:image" content="https://jamwave.pages.dev/og.png" />
+  <meta property="og:title" content="${safeOgTitle}" />
+  <meta property="og:description" content="${safeOgDesc}" />
+  <meta property="og:image" content="${safeOgImage}" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="JamWave: listen together, in sync" />
+  <meta property="og:image:alt" content="${safeOgAlt}" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://jamwave.pages.dev/og.png" />
+  <meta name="twitter:title" content="${safeOgTitle}" />
+  <meta name="twitter:description" content="${safeOgDesc}" />
+  <meta name="twitter:image" content="${safeOgImage}" />
   <script>
     (function() {
       try {

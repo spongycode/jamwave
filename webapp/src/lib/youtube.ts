@@ -154,6 +154,10 @@ export class YouTubeEngine {
     this.player.unMute();
     this.events.needsGesture(false);
     this.scheduleKey = null;
+    if (!this.prepared && this.preparing) {
+      this.player.playVideo();
+      return;
+    }
     if (this.room) this.setRoom(this.room);
   }
 
@@ -228,6 +232,16 @@ export class YouTubeEngine {
     // Muted pre-roll lets the embed buffer without needing a gesture; we unmute when parking.
     p.mute();
     p.loadVideoById({ videoId, startSeconds: 0 });
+    clearTimeout(this.gestureTimer);
+    this.gestureTimer = setTimeout(() => {
+      if (this.preparing && this.room?.status === 'PLAYING') {
+        const st = p.getPlayerState();
+        if (st !== PS.PLAYING && st !== PS.BUFFERING) {
+          syncDebug.event('needsGesture');
+          this.events.needsGesture(true);
+        }
+      }
+    }, 2500);
   }
 
   private sendReady(queueItemId: string): void {

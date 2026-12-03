@@ -20,7 +20,7 @@ val computedVersionName = providers.gradleProperty("jamwave.versionName").orNull
     ?: "0.0.0"
 val versionParts = computedVersionName.split(".").map { it.toIntOrNull() ?: error("Bad version: $computedVersionName") }
 require(versionParts.size == 3 && versionParts.all { it in 0..99 }) { "Version must be X.Y.Z with parts 0-99: $computedVersionName" }
-val computedVersionCode = versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]
+val computedVersionCode = (versionParts[0] * 10_000 + versionParts[1] * 100 + versionParts[2]).coerceAtLeast(1)
 
 // Release signing: CI passes the keystore through environment variables; local builds read
 // android/keystore.properties (git-ignored). Neither is ever committed.

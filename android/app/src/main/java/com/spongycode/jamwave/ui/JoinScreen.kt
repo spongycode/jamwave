@@ -146,7 +146,7 @@ fun JoinScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .align(Alignment.Center),
+                .align(if (editingName) Alignment.Center else Alignment.TopCenter),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // Minimal brand header
@@ -204,7 +204,7 @@ fun JoinScreen(
                         color = CardDark,
                         shape = CircleShape,
                         border = BorderStroke(1.dp, BorderSubtle),
-                        modifier = Modifier.clickable { showThemePicker = true },
+                        modifier = Modifier.clip(CircleShape).clickable { showThemePicker = true },
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Palette,
@@ -221,7 +221,7 @@ fun JoinScreen(
                             color = CardDark,
                             shape = CircleShape,
                             border = BorderStroke(1.dp, BorderSubtle),
-                            modifier = Modifier.clickable { editingName = true },
+                            modifier = Modifier.clip(CircleShape).clickable { editingName = true },
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
@@ -319,7 +319,10 @@ fun JoinScreen(
                                 .fillMaxWidth()
                                 .height(52.dp),
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AccentViolet,
+                                contentColor = OnAccent,
+                            ),
                         ) {
                             Text("Continue", fontWeight = FontWeight.SemiBold)
                         }
@@ -356,18 +359,22 @@ fun JoinScreen(
                                 .fillMaxWidth()
                                 .height(54.dp),
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AccentViolet,
+                                contentColor = OnAccent,
+                            ),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = null,
+                                tint = OnAccent,
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Create Room",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
+                                color = OnAccent,
                             )
                         }
 
@@ -451,7 +458,7 @@ fun JoinScreen(
                                 ) {
                                     if (isJoiningRoom) {
                                         CircularProgressIndicator(
-                                            color = Color.White,
+                                            color = OnAccent,
                                             strokeWidth = 2.dp,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -459,7 +466,7 @@ fun JoinScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                             contentDescription = "Join room",
-                                            tint = if (roomCode.isNotBlank()) Color.White else TextMuted,
+                                            tint = if (roomCode.isNotBlank()) OnAccent else TextMuted,
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
@@ -484,6 +491,8 @@ fun JoinScreen(
                         rooms = myRooms,
                         showVisibilityBadge = true,
                         isJoiningRoom = isJoiningRoom || forceUpdateBlocking,
+                        isLoading = isLoadingRooms,
+                        onRefresh = { onRefreshRooms(serverUrl) },
                         onJoin = { code -> onJoinRoom(code, serverUrl) },
                     )
                 }
@@ -495,7 +504,7 @@ fun JoinScreen(
                     isJoiningRoom = isJoiningRoom || forceUpdateBlocking,
                     isLoading = isLoadingRooms,
                     emptyText = if (isLoadingRooms) "Checking live rooms..." else "No public rooms live right now",
-                    onRefresh = { onRefreshRooms(serverUrl) },
+                    onRefresh = if (myRooms.isEmpty()) { { onRefreshRooms(serverUrl) } } else null,
                     onJoin = { code -> onJoinRoom(code, serverUrl) },
                 )
 
@@ -681,34 +690,6 @@ private fun LobbyRoomSection(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
-                                    if (showVisibilityBadge) {
-                                        Surface(
-                                            color = if (room.isPublic) AccentViolet.copy(alpha = 0.2f) else CardElevated,
-                                            shape = CircleShape,
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (room.isPublic) AccentViolet.copy(alpha = 0.45f) else BorderSubtle,
-                                            ),
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (room.isPublic) Icons.Rounded.Public else Icons.Rounded.Lock,
-                                                    contentDescription = null,
-                                                    tint = if (room.isPublic) AccentSoft else TextMuted,
-                                                    modifier = Modifier.size(11.dp),
-                                                )
-                                                Text(
-                                                    text = if (room.isPublic) "Public" else "Private",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (room.isPublic) AccentSoft else TextMuted,
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                                 Text(
                                     text = "${room.roomCode} · ${room.memberCount} ${if (room.memberCount == 1) "listener" else "listeners"}",
@@ -716,6 +697,35 @@ private fun LobbyRoomSection(
                                     color = TextMuted,
                                     letterSpacing = 0.4.sp,
                                 )
+                            }
+                            if (showVisibilityBadge) {
+                                Spacer(Modifier.width(10.dp))
+                                Surface(
+                                    color = if (room.isPublic) AccentViolet.copy(alpha = 0.2f) else CardElevated,
+                                    shape = CircleShape,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (room.isPublic) AccentViolet.copy(alpha = 0.45f) else BorderSubtle,
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (room.isPublic) Icons.Rounded.Public else Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = if (room.isPublic) AccentSoft else TextMuted,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                        Text(
+                                            text = if (room.isPublic) "Public" else "Private",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (room.isPublic) AccentSoft else TextMuted,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -788,9 +798,12 @@ private fun AppUpdateCard(
                         Button(
                             onClick = { onStartUpdate(updateState.info) },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AccentViolet,
+                                contentColor = OnAccent,
+                            ),
                         ) {
-                            Text("Update", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Update", color = OnAccent, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -847,11 +860,14 @@ private fun AppUpdateCard(
                                 onInstallUpdate
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AccentViolet,
+                                contentColor = OnAccent,
+                            ),
                         ) {
                             Text(
                                 text = if (updateState.needsInstallPermission) "Open Settings" else "Install",
-                                color = Color.White,
+                                color = OnAccent,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -879,9 +895,12 @@ private fun AppUpdateCard(
                             Button(
                                 onClick = { onStartUpdate(info) },
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AccentViolet),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = AccentViolet,
+                                    contentColor = OnAccent,
+                                ),
                             ) {
-                                Text("Retry", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Retry", color = OnAccent, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

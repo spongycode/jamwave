@@ -614,11 +614,19 @@ async def check_room(room_code: str, request: Request) -> dict[str, Any] | JSONR
             content={"exists": False, "detail": "Room not found"},
             status_code=404,
         )
-    return {
+    payload: dict[str, Any] = {
         "exists": True,
         "roomCode": code,
         "memberCount": len(room.members),
+        "isPublic": room.is_public,
     }
+    if room.is_public:
+        track = room.current_track()
+        if track is not None:
+            payload["trackTitle"] = track.title
+            payload["trackArtist"] = track.artist
+            payload["videoId"] = track.video_id
+    return payload
 
 
 @app.get("/", response_model=None)
