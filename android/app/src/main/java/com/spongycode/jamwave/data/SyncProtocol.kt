@@ -41,6 +41,8 @@ data class RoomStateDto(
     val playbackSpeed: Float = 1.0f,
     val members: List<MemberDto> = emptyList(),
     val autoplay: Boolean = true,
+    val isPublic: Boolean = false,
+    val hostToken: String? = null,
     val suggestions: List<TrackDto> = emptyList(),
     val suggestionsSeedVideoId: String? = null,
     val suggestionsSupported: Boolean = false,
@@ -190,6 +192,33 @@ data class OutgoingSetSuggestions(
 data class OutgoingSetAutoplay(
     val type: String = "CMD_SET_AUTOPLAY",
     val enabled: Boolean,
+)
+
+@Serializable
+data class OutgoingSetPublic(
+    val type: String = "CMD_SET_PUBLIC",
+    val isPublic: Boolean,
+    val hostToken: String,
+)
+
+@Serializable
+data class RoomSummaryDto(
+    val roomCode: String,
+    val memberCount: Int = 0,
+    val isPublic: Boolean = false,
+    val isPlaying: Boolean = false,
+    val trackTitle: String? = null,
+    val trackArtist: String? = null,
+)
+
+@Serializable
+data class RoomListResponseDto(
+    val rooms: List<RoomSummaryDto> = emptyList(),
+)
+
+@Serializable
+data class MyRoomsRequestDto(
+    val codes: List<String>,
 )
 
 @Serializable

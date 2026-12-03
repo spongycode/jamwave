@@ -19,17 +19,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -44,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,12 +68,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spongycode.jamwave.BuildConfig
 import com.spongycode.jamwave.R
 import com.spongycode.jamwave.data.AppVersionInfo
 import com.spongycode.jamwave.data.DeepLinkInvite
+import com.spongycode.jamwave.data.RoomSummaryDto
 import com.spongycode.jamwave.playback.AppUpdateUiState
 
 @Composable
@@ -79,9 +87,13 @@ fun JoinScreen(
     pendingInvite: DeepLinkInvite? = null,
     isJoiningRoom: Boolean = false,
     joinError: String? = null,
+    publicRooms: List<RoomSummaryDto> = emptyList(),
+    myRooms: List<RoomSummaryDto> = emptyList(),
+    isLoadingRooms: Boolean = false,
     updateState: AppUpdateUiState = AppUpdateUiState.Idle,
     onSelectThemePreference: (ThemePreference) -> Unit = {},
     onSelectThemeStyle: (ThemeStyle) -> Unit = {},
+    onRefreshRooms: (serverUrl: String) -> Unit = {},
     onClearJoinError: () -> Unit = {},
     onClearPendingInvite: () -> Unit = {},
     onCheckForUpdate: (serverUrl: String) -> Unit = {},
@@ -116,6 +128,10 @@ fun JoinScreen(
     var showServerSettings by rememberSaveable { mutableStateOf(false) }
     var showThemePicker by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(editingName, serverUrl) {
+        if (!editingName) onRefreshRooms(serverUrl)
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         AtmosphericOledBackdrop()
         Box(
@@ -129,8 +145,9 @@ fun JoinScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .align(Alignment.Center),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             // Minimal brand header
             Row(
@@ -461,6 +478,27 @@ fun JoinScreen(
                     }
                 }
 
+                if (myRooms.isNotEmpty()) {
+                    LobbyRoomSection(
+                        title = "My Rooms",
+                        rooms = myRooms,
+                        showVisibilityBadge = true,
+                        isJoiningRoom = isJoiningRoom || forceUpdateBlocking,
+                        onJoin = { code -> onJoinRoom(code, serverUrl) },
+                    )
+                }
+
+                LobbyRoomSection(
+                    title = "Public Rooms",
+                    rooms = publicRooms,
+                    showVisibilityBadge = false,
+                    isJoiningRoom = isJoiningRoom || forceUpdateBlocking,
+                    isLoading = isLoadingRooms,
+                    emptyText = if (isLoadingRooms) "Checking live rooms..." else "No public rooms live right now",
+                    onRefresh = { onRefreshRooms(serverUrl) },
+                    onJoin = { code -> onJoinRoom(code, serverUrl) },
+                )
+
                 // Minimal server footer
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -529,6 +567,165 @@ fun JoinScreen(
             onSelectStyle = onSelectThemeStyle,
             onDismiss = { showThemePicker = false },
         )
+    }
+}
+
+@Composable
+private fun LobbyRoomSection(
+    title: String,
+    rooms: List<RoomSummaryDto>,
+    showVisibilityBadge: Boolean,
+    isJoiningRoom: Boolean,
+    isLoading: Boolean = false,
+    emptyText: String? = null,
+    onRefresh: (() -> Unit)? = null,
+    onJoin: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextMuted,
+            )
+            if (onRefresh != null) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(enabled = !isLoading, onClick = onRefresh)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Refresh public rooms",
+                        tint = AccentSoft,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Refresh",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AccentSoft,
+                    )
+                }
+            }
+        }
+        if (rooms.isEmpty() && emptyText != null) {
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = emptyText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rooms.forEach { room ->
+                    Surface(
+                        color = CardDark,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, BorderSubtle),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable(enabled = !isJoiningRoom) { onJoin(room.roomCode) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = room.roomCode,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp,
+                                        color = TextPrimary,
+                                    )
+                                    if (showVisibilityBadge) {
+                                        Surface(
+                                            color = if (room.isPublic) AccentViolet.copy(alpha = 0.2f) else CardElevated,
+                                            shape = CircleShape,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (room.isPublic) AccentViolet.copy(alpha = 0.45f) else BorderSubtle,
+                                            ),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (room.isPublic) Icons.Rounded.Public else Icons.Rounded.Lock,
+                                                    contentDescription = null,
+                                                    tint = if (room.isPublic) AccentSoft else TextMuted,
+                                                    modifier = Modifier.size(11.dp),
+                                                )
+                                                Text(
+                                                    text = if (room.isPublic) "Public" else "Private",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (room.isPublic) AccentSoft else TextMuted,
+                                                )
+                                            }
+                                        }
+                                    } else if (room.isPlaying) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(SyncMint),
+                                        )
+                                    }
+                                }
+                                val subtitle = room.trackTitle?.let { titleText ->
+                                    if (!room.trackArtist.isNullOrBlank()) "$titleText · ${room.trackArtist}" else titleText
+                                } ?: "Nothing playing"
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "${room.memberCount} ${if (room.memberCount == 1) "listener" else "listeners"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

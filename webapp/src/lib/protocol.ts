@@ -37,12 +37,23 @@ export interface RoomState {
   playbackSpeed: number;
   members: Member[];
   autoplay: boolean;
+  isPublic?: boolean;
+  hostToken?: string;
   suggestions: Track[];
   suggestionsSeedVideoId: string | null;
   suggestionsSupported: boolean;
   lastActionBy: string | null;
   lastActionClientId: string | null;
   lastActionLabel: string | null;
+}
+
+export interface RoomSummary {
+  roomCode: string;
+  memberCount: number;
+  isPublic: boolean;
+  isPlaying: boolean;
+  trackTitle: string | null;
+  trackArtist: string | null;
 }
 
 export interface Pong { type: 'PONG'; t1: number; t2: number; t3: number }
@@ -65,6 +76,7 @@ export type ClientMessage =
   | { type: 'CMD_SEEK'; baseStateVersion: number; positionMs: number }
   | { type: 'CMD_RENAME'; name: string }
   | { type: 'CMD_SET_AUTOPLAY'; enabled: boolean }
+  | { type: 'CMD_SET_PUBLIC'; isPublic: boolean; hostToken: string }
   | { type: 'CMD_SET_SUGGESTIONS'; seedVideoId: string; tracks: TrackInput[]; replace: boolean }
   | { type: 'CMD_DISMISS_SUGGESTION'; videoId: string };
 

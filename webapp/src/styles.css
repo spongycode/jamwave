@@ -502,6 +502,28 @@ img { display: block; }
 .empty-cta { width: auto; margin: 16px auto 0; padding: 0 18px; height: 42px; color: var(--text); font-size: 14px; }
 .empty .empty-cta { display: flex; }
 @media (max-width: 420px) { .filters-hint { display: none; } .filters .tab { padding-left: 12px; padding-right: 12px; } }
+.topbar-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.visibility-pill { padding: 7px 10px; gap: 5px; background: var(--card); border: 1px solid var(--border); color: var(--muted); font-weight: 600; flex: none; }
+.visibility-pill .icon { font-size: 13px; }
+.visibility-pill.public { background: var(--accent-22); border-color: var(--accent-45); color: var(--accent-soft); }
+.visibility-pill.readonly { cursor: default; }
+.lobby-wrap { display: flex; flex-direction: column; gap: 14px; width: 100%; }
+.lobby-section { display: flex; flex-direction: column; gap: 8px; }
+.lobby-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.lobby-refresh { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-soft); padding: 4px 8px; border-radius: 999px; }
+.lobby-refresh:disabled { opacity: 0.55; }
+.lobby-list { display: flex; flex-direction: column; gap: 8px; }
+.lobby-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; text-align: left; transition: border-color 0.16s, background-color 0.16s; }
+.lobby-row:hover { border-color: var(--accent-45); background: var(--card-2); }
+.lobby-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.lobby-row-top { display: flex; align-items: center; gap: 8px; }
+.lobby-code { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--text); }
+.lobby-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); color: var(--muted); }
+.lobby-tag .icon { font-size: 11px; }
+.lobby-tag.pub { background: var(--accent-22); border-color: var(--accent-45); color: var(--accent-soft); }
+.lobby-count { flex: none; }
+.lobby-empty { padding: 14px; background: var(--card); border: 1px dashed var(--border); border-radius: 16px; text-align: center; }
+.spin-icon { animation: spin 0.9s linear infinite; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

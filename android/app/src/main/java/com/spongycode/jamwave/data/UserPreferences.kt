@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.spongycode.jamwave.BuildConfig
 import com.spongycode.jamwave.ui.ThemePreference
 import com.spongycode.jamwave.ui.ThemeStyle
+import org.json.JSONObject
 import java.util.UUID
 
 /**
@@ -75,6 +76,37 @@ class UserPreferences(context: Context) {
         prefs.edit().putString(KEY_THEME_STYLE, style.name).apply()
     }
 
+    fun getHostToken(roomCode: String): String? {
+        val raw = prefs.getString(KEY_HOST_TOKENS, null) ?: return null
+        return runCatching {
+            JSONObject(raw).optString(roomCode).takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    fun saveHostToken(roomCode: String, token: String) {
+        if (roomCode.isBlank() || token.isBlank()) return
+        val json = runCatching {
+            JSONObject(prefs.getString(KEY_HOST_TOKENS, null) ?: "{}")
+        }.getOrElse { JSONObject() }
+        json.put(roomCode, token)
+        while (json.length() > 20) {
+            val firstKey = json.keys().asSequence().firstOrNull() ?: break
+            json.remove(firstKey)
+        }
+        prefs.edit().putString(KEY_HOST_TOKENS, json.toString()).apply()
+    }
+
+    fun getRecentRoomCodes(): List<String> {
+        val raw = prefs.getString(KEY_RECENT_ROOMS, null) ?: return emptyList()
+        return raw.split(",").map { it.trim() }.filter { it.length >= 3 }.take(10)
+    }
+
+    fun recordRoomCode(roomCode: String) {
+        if (roomCode.length < 3) return
+        val updated = (listOf(roomCode) + getRecentRoomCodes().filterNot { it == roomCode }).take(10)
+        prefs.edit().putString(KEY_RECENT_ROOMS, updated.joinToString(",")).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "jamwave_prefs"
         private const val KEY_CLIENT_ID = "client_id"
@@ -83,6 +115,8 @@ class UserPreferences(context: Context) {
         private const val KEY_REMOTE_SERVER_URL = "remote_server_url"
         private const val KEY_THEME_PREFERENCE = "theme_preference"
         private const val KEY_THEME_STYLE = "theme_style"
+        private const val KEY_HOST_TOKENS = "host_tokens"
+        private const val KEY_RECENT_ROOMS = "recent_rooms"
         private const val LEGACY_DEFAULT_SERVER_URL = "http://140.238.245.51:8000"
 
         /**

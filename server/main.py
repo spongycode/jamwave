@@ -7,12 +7,14 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import time
 from collections import deque
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from analytics import EventLog, client_kind
@@ -180,6 +182,7 @@ class RoomHub:
             self.cleanup_tasks.pop(code).cancel()
 
         room = self.rooms.get(code)
+        created_now = False
         if room is None:
             if not create:
                 await self._safe_send(
@@ -201,8 +204,9 @@ class RoomHub:
                 await self.reject(ws, "RATE_LIMITED", "Too many new rooms from this network, try again in a few minutes")
                 events.rejected("too_many_rooms")
                 return None
-            room = RoomState(room_code=code)
+            room = RoomState(room_code=code, host_token=secrets.token_urlsafe(16))
             self.rooms[code] = room
+            created_now = True
             events.room_created(code)
 
         room_sockets = self.sockets.setdefault(code, {})
@@ -224,7 +228,12 @@ class RoomHub:
         humans = sum(1 for cid in room_sockets if not cid.startswith("bot-"))
         events.joined(code, client_id, kind, len(room.members), humans)
         self._reschedule_barrier_if_buffering(code, room)
-        await self.broadcast_state(code)
+        if created_now and room.host_token:
+            payload = room.to_payload()
+            payload["hostToken"] = room.host_token
+            await self._safe_send(ws, payload)
+        else:
+            await self.broadcast_state(code)
         return room
 
     async def disconnect(self, room_code: str, client_id: str, ws: WebSocket) -> None:
@@ -426,6 +435,12 @@ class RoomHub:
         if msg_type == "CMD_SET_AUTOPLAY":
             return room.set_autoplay(bool(msg.get("enabled", True)), actor_name)
 
+        if msg_type == "CMD_SET_PUBLIC":
+            provided = str(msg.get("hostToken") or "")
+            if not room.host_token or not provided or not secrets.compare_digest(provided, room.host_token):
+                return False
+            return room.set_public(bool(msg.get("isPublic", False)), actor_name)
+
         if msg_type == "CMD_TRACK_ENDED":
             return room.track_ended(str(msg.get("queueItemId") or ""), base_ver, actor_name, now_ms)
 
@@ -517,6 +532,12 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="JamWave Sync Server", version="0.1.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 
 
 @app.get("/health")
@@ -543,6 +564,43 @@ def _lookup_allowed(ip: str) -> bool:
         return False
     recent.append(now)
     return True
+
+
+@app.get("/public-rooms", response_model=None)
+async def list_public_rooms(request: Request) -> dict[str, Any] | JSONResponse:
+    if not _lookup_allowed(ip_key(request.client.host if request.client else "")):
+        return JSONResponse(content={"detail": "Too many requests"}, status_code=429)
+    public_rooms = [
+        room for room in hub.rooms.values()
+        if room.is_public and room.members
+    ]
+    public_rooms.sort(key=lambda r: (-len(r.members), r.room_code))
+    return {
+        "rooms": [room.to_summary() for room in public_rooms[:50]],
+    }
+
+
+@app.post("/my-rooms", response_model=None)
+async def list_my_rooms(
+    request: Request,
+    payload: dict[str, Any] = Body(default_factory=dict),
+) -> dict[str, Any] | JSONResponse:
+    if not _lookup_allowed(ip_key(request.client.host if request.client else "")):
+        return JSONResponse(content={"detail": "Too many requests"}, status_code=429)
+    raw_codes = payload.get("codes")
+    if not isinstance(raw_codes, list):
+        return {"rooms": []}
+    seen: set[str] = set()
+    rooms: list[dict[str, Any]] = []
+    for raw in raw_codes[:15]:
+        code = normalize_room_code(str(raw or ""))
+        if len(code) < 3 or code in seen:
+            continue
+        seen.add(code)
+        room = hub.rooms.get(code)
+        if room is not None and room.members:
+            rooms.append(room.to_summary())
+    return {"rooms": rooms}
 
 
 @app.get("/rooms/{room_code}", response_model=None)

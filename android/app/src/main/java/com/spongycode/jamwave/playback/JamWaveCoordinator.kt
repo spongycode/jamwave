@@ -32,11 +32,16 @@ import com.spongycode.jamwave.data.OutgoingReady
 import com.spongycode.jamwave.data.OutgoingRename
 import com.spongycode.jamwave.data.OutgoingSeek
 import com.spongycode.jamwave.data.OutgoingSeeking
+import com.spongycode.jamwave.data.MyRoomsRequestDto
 import com.spongycode.jamwave.data.OutgoingSetAutoplay
+import com.spongycode.jamwave.data.OutgoingSetPublic
 import com.spongycode.jamwave.data.OutgoingSetSuggestions
 import com.spongycode.jamwave.data.OutgoingSimpleCmd
 import com.spongycode.jamwave.data.OutgoingTrackCmd
+import com.spongycode.jamwave.data.RoomListResponseDto
 import com.spongycode.jamwave.data.RoomStateDto
+import com.spongycode.jamwave.data.RoomSummaryDto
+import com.spongycode.jamwave.data.protocolJson
 import com.spongycode.jamwave.data.SearchFilter
 import com.spongycode.jamwave.data.SeekingStatusDto
 import com.spongycode.jamwave.data.TrackDto
@@ -61,7 +66,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.UUID
 
 data class UndoDeleteEvent(
@@ -149,6 +156,10 @@ data class JamWaveUiState(
     /** True when [playlistImport] was opened from a playlist search result, not a pasted link. */
     val playlistImportFromSearch: Boolean = false,
     val savedPlaylists: List<SavedPlaylist> = emptyList(),
+    val isRoomHost: Boolean = false,
+    val publicRooms: List<RoomSummaryDto> = emptyList(),
+    val myRooms: List<RoomSummaryDto> = emptyList(),
+    val isLoadingLobbyRooms: Boolean = false,
 ) {
     val effectiveAutoplay: Boolean
         get() = if (roomState?.suggestionsSupported == true) roomState.autoplay else localAutoplay
@@ -604,12 +615,15 @@ object JamWaveCoordinator : RoomSocketListener {
         lastAutoplayTriggeredItemId = null
         localRecentVideoIds.clear()
         lastNotifiedStateVersion = -1
+        prefs?.recordRoomCode(cleanCode)
+        val hasHostToken = prefs?.getHostToken(cleanCode) != null
         _uiState.update {
             it.copy(
                 inRoom = true,
                 displayName = cleanName,
                 roomCode = cleanCode,
                 serverUrl = cleanUrl,
+                isRoomHost = hasHostToken,
                 connectionError = null,
                 roomState = null,
                 audioLoadError = null,
@@ -1104,6 +1118,61 @@ object JamWaveCoordinator : RoomSocketListener {
         }
     }
 
+    fun toggleRoomPublic() {
+        val room = _uiState.value.roomState ?: return
+        val token = prefs?.getHostToken(room.roomCode) ?: return
+        val next = !room.isPublic
+        wsClient.send(OutgoingSetPublic(isPublic = next, hostToken = token))
+        _toastEvents.tryEmit(if (next) "Room is now public" else "Room is now private")
+    }
+
+    fun refreshLobbyRooms(serverUrlOverride: String? = null) {
+        val rawUrl = (serverUrlOverride ?: _uiState.value.serverUrl).trim().ifBlank { BuildConfig.DEFAULT_SERVER_URL }
+        val httpBase = DeepLinkParser.normalizeHttpBaseUrl(rawUrl)
+        val recentCodes = prefs?.getRecentRoomCodes().orEmpty()
+        _uiState.update { it.copy(isLoadingLobbyRooms = true) }
+        scope.launch {
+            val (pubList, myList) = withContext(Dispatchers.IO) {
+                val pub = fetchPublicRooms(httpBase)
+                val mine = if (recentCodes.isNotEmpty()) fetchMyRooms(httpBase, recentCodes) else emptyList()
+                pub to mine
+            }
+            _uiState.update {
+                it.copy(
+                    publicRooms = pubList ?: it.publicRooms,
+                    myRooms = myList ?: if (recentCodes.isEmpty()) emptyList() else it.myRooms,
+                    isLoadingLobbyRooms = false,
+                )
+            }
+        }
+    }
+
+    private fun fetchPublicRooms(httpBase: String): List<RoomSummaryDto>? {
+        val request = Request.Builder().url("$httpBase/public-rooms").get().build()
+        return runCatching {
+            OkHttpDownloader.sharedHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string() ?: return@use null
+                protocolJson.decodeFromString(RoomListResponseDto.serializer(), body).rooms
+            }
+        }.getOrNull()
+    }
+
+    private fun fetchMyRooms(httpBase: String, codes: List<String>): List<RoomSummaryDto>? {
+        val jsonBody = protocolJson.encodeToString(MyRoomsRequestDto.serializer(), MyRoomsRequestDto(codes))
+        val request = Request.Builder()
+            .url("$httpBase/my-rooms")
+            .post(jsonBody.toRequestBody("application/json".toMediaType()))
+            .build()
+        return runCatching {
+            OkHttpDownloader.sharedHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string() ?: return@use null
+                protocolJson.decodeFromString(RoomListResponseDto.serializer(), body).rooms
+            }
+        }.getOrNull()
+    }
+
     fun promoteSuggestion(track: TrackDto, playNow: Boolean) {
         val labelled = track.copy(addedBy = _uiState.value.displayName.ifBlank { track.addedBy })
         addTrack(labelled, playNow = playNow)
@@ -1294,6 +1363,10 @@ object JamWaveCoordinator : RoomSocketListener {
 
     override fun onRoomState(state: RoomStateDto) {
         lastRoomStateElapsedMs = SystemClock.elapsedRealtime()
+        val receivedToken = state.hostToken?.takeIf { it.isNotBlank() }
+        if (receivedToken != null) {
+            prefs?.saveHostToken(state.roomCode, receivedToken)
+        }
         val hadPriorState = lastNotifiedStateVersion != -1
         if (state.stateVersion > lastNotifiedStateVersion) {
             lastNotifiedStateVersion = state.stateVersion
@@ -1321,6 +1394,7 @@ object JamWaveCoordinator : RoomSocketListener {
             }
             cur.copy(
                 roomState = state,
+                isRoomHost = cur.isRoomHost || receivedToken != null,
                 localSuggestions = updatedLocal,
                 localSuggestionsSeedVideoId = if (state.queue.isEmpty()) null else cur.localSuggestionsSeedVideoId,
             )

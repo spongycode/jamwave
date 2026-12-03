@@ -114,6 +114,8 @@ class RoomState:
     playback_speed: float = 1.0
     members: dict[str, MemberState] = field(default_factory=dict)
     autoplay: bool = True
+    is_public: bool = False
+    host_token: str | None = None
     suggestions: list[Track] = field(default_factory=list)
     suggestions_seed_video_id: str | None = None
     recent_video_ids: list[str] = field(default_factory=list)
@@ -626,6 +628,27 @@ class RoomState:
                 self.last_action_label = "finished queue"
         return True
 
+    def set_public(self, is_public: bool, actor_name: str) -> bool:
+        clean = bool(is_public)
+        if self.is_public == clean:
+            return False
+        self.is_public = clean
+        self.last_action_by = actor_name
+        self.last_action_label = "made the room public" if clean else "made the room private"
+        self.state_version += 1
+        return True
+
+    def to_summary(self) -> dict[str, Any]:
+        track = self.current_track()
+        return {
+            "roomCode": self.room_code,
+            "memberCount": len(self.members),
+            "isPublic": self.is_public,
+            "isPlaying": self.status == "PLAYING",
+            "trackTitle": track.title if track is not None else None,
+            "trackArtist": track.artist if track is not None else None,
+        }
+
     def to_payload(self, now_ms: int | None = None) -> dict[str, Any]:
         now = monotonic_server_ms() if now_ms is None else now_ms
         return {
@@ -641,6 +664,7 @@ class RoomState:
             "playbackSpeed": self.playback_speed,
             "members": [m.to_dict() for m in self.members.values()],
             "autoplay": self.autoplay,
+            "isPublic": self.is_public,
             "suggestions": [t.to_dict() for t in self.suggestions],
             "suggestionsSeedVideoId": self.suggestions_seed_video_id,
             "suggestionsSupported": True,

@@ -168,6 +168,7 @@ class Bot:
     ready_for: str | None = None
     ended_for: str | None = None
     suggested_for: str | None = None
+    host_token: str | None = None
     ws: Any = None
     tasks: list[asyncio.Task[Any]] = field(default_factory=list)
     background: set[asyncio.Task[Any]] = field(default_factory=set)
@@ -234,6 +235,10 @@ class Bot:
         if msg.get("type") != "ROOM_STATE":
             return
         self.state, self.state_at = msg, time.monotonic()
+        if msg.get("hostToken"):
+            self.host_token = str(msg["hostToken"])
+        if self.is_host and self.host_token and not msg.get("isPublic"):
+            await self.send({"type": "CMD_SET_PUBLIC", "isPublic": True, "hostToken": self.host_token})
         cur = self.current()
         if cur and msg.get("status") == "BUFFERING" and self.ready_for != cur["queueItemId"]:
             # Bots have nothing to buffer: report ready at once so the barrier never waits on us.

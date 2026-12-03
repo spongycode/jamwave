@@ -11,16 +11,36 @@ import { UpNext } from './Queue';
 function TopBar({ onShare, onRename, onTheme }: { onShare: () => void; onRename: () => void; onTheme: () => void }) {
   const conn = s.connection.value;
   const name = s.displayName.value;
+  const isHost = s.isRoomHost.value;
+  const isPublic = !!s.room.value?.isPublic;
   const [dot, text] =
     conn === 'CONNECTING' ? ['var(--amber)', name || 'Connecting'] :
     conn === 'DISCONNECTED' ? ['var(--rose)', name || 'Offline'] :
     s.clockSynced.value ? ['var(--mint)', name] : ['var(--amber)', name];
   return (
     <header class="topbar">
-      <button class="pill room-pill press" onClick={onShare} aria-label={`Share room ${s.roomCode.value}`}>
-        {s.roomCode.value}
-        <span style={{ fontSize: 14, color: 'var(--muted)', display: 'flex' }}><Icon name="share" /></span>
-      </button>
+      <div class="topbar-left">
+        <button class="pill room-pill press" onClick={onShare} aria-label={`Share room ${s.roomCode.value}`}>
+          {s.roomCode.value}
+          <span style={{ fontSize: 14, color: 'var(--muted)', display: 'flex' }}><Icon name="share" /></span>
+        </button>
+        {isHost ? (
+          <button
+            class={`pill visibility-pill press t-label-s ${isPublic ? 'public' : ''}`}
+            onClick={() => s.toggleRoomPublic()}
+            aria-label={isPublic ? 'Make room private' : 'Make room public'}
+            title={isPublic ? 'Public room · tap to make private' : 'Private room · tap to make public'}
+          >
+            <Icon name={isPublic ? 'globe' : 'lock'} />
+            <span>{isPublic ? 'Public' : 'Private'}</span>
+          </button>
+        ) : isPublic ? (
+          <span class="pill visibility-pill public readonly t-label-s" title="Public room">
+            <Icon name="globe" />
+            <span>Public</span>
+          </span>
+        ) : null}
+      </div>
       <div class="topbar-right">
         <button class="pill me-pill press t-label-s" onClick={onRename} aria-label="Change your name">
           <span class="dot" style={{ background: dot }} />

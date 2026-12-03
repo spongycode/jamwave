@@ -17,6 +17,9 @@ export function JoinScreen() {
   const joining = s.isJoining.value;
   const joinError = s.joinError.value;
   const saved = s.savedRoom();
+  const publicRooms = s.publicRooms.value;
+  const myRooms = s.myRooms.value;
+  const roomsLoading = s.roomsLoading.value;
   // Re-render when the saved room goes stale so the Rejoin banner disappears on its own.
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -24,6 +27,9 @@ export function JoinScreen() {
     const t = setTimeout(() => setTick((n) => n + 1), Math.max(0, saved.expiresAt - Date.now()) + 50);
     return () => clearTimeout(t);
   }, [saved?.expiresAt]);
+  useEffect(() => {
+    if (!editingName) void s.refreshLobbyRooms();
+  }, [editingName, s.serverUrl.value]);
 
   const commitName = () => {
     if (!nameInput.trim()) return;
@@ -139,6 +145,84 @@ export function JoinScreen() {
             </button>
           </div>
           {joinError && <div class="t-body-s" style={{ color: 'var(--rose)', padding: '0 4px' }} role="alert">{joinError}</div>}
+        </section>
+      )}
+
+      {!editingName && (
+        <section class="lobby-wrap" aria-label="Active rooms">
+          {myRooms.length > 0 && (
+            <div class="lobby-section">
+              <div class="lobby-head">
+                <span class="t-label-s muted">My Rooms</span>
+              </div>
+              <div class="lobby-list">
+                {myRooms.map((r) => (
+                  <button
+                    key={`my-${r.roomCode}`}
+                    class="lobby-row press"
+                    disabled={joining}
+                    onClick={() => s.joinRoom(r.roomCode)}
+                  >
+                    <div class="lobby-row-main">
+                      <div class="lobby-row-top">
+                        <span class="lobby-code">{r.roomCode}</span>
+                        <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`}>
+                          <Icon name={r.isPublic ? 'globe' : 'lock'} />
+                          {r.isPublic ? 'Public' : 'Private'}
+                        </span>
+                      </div>
+                      <div class="t-body-s muted ellipsis">
+                        {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                      </div>
+                    </div>
+                    <span class="t-label-s muted lobby-count">{r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div class="lobby-section">
+            <div class="lobby-head">
+              <span class="t-label-s muted">Public Rooms</span>
+              <button
+                class="lobby-refresh press t-label-s"
+                disabled={roomsLoading}
+                onClick={() => void s.refreshLobbyRooms()}
+                aria-label="Refresh public rooms"
+              >
+                <span class={roomsLoading ? 'spin-icon' : ''} style={{ display: 'flex', fontSize: 14 }}><Icon name="refresh" /></span>
+                Refresh
+              </button>
+            </div>
+            {publicRooms.length > 0 ? (
+              <div class="lobby-list">
+                {publicRooms.map((r) => (
+                  <button
+                    key={`pub-${r.roomCode}`}
+                    class="lobby-row press"
+                    disabled={joining}
+                    onClick={() => s.joinRoom(r.roomCode)}
+                  >
+                    <div class="lobby-row-main">
+                      <div class="lobby-row-top">
+                        <span class="lobby-code">{r.roomCode}</span>
+                        {r.isPlaying && <span class="dot" style={{ background: 'var(--mint)' }} />}
+                      </div>
+                      <div class="t-body-s muted ellipsis">
+                        {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                      </div>
+                    </div>
+                    <span class="t-label-s muted lobby-count">{r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div class="lobby-empty t-body-s muted">
+                {roomsLoading ? 'Checking live rooms...' : 'No public rooms live right now'}
+              </div>
+            )}
+          </div>
         </section>
       )}
 

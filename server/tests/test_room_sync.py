@@ -627,3 +627,53 @@ def test_usage_events_off_without_a_directory(tmp_path) -> None:
     assert analytics.client_kind("bot-a", "Mozilla") == "bot"
     assert analytics.client_kind("x", "okhttp/4") == "android"
     assert analytics.client_kind("x", "Mozilla/5.0") == "web"
+
+
+def test_public_room_host_token_and_visibility() -> None:
+    server_main.hub.room_creates.clear()
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/PUB001?clientId=h1&name=Host&create=true") as host_ws:
+            host_state = host_ws.receive_json()
+            assert host_state["isPublic"] is False
+            host_token = host_state.get("hostToken")
+            assert isinstance(host_token, str) and len(host_token) >= 16
+
+            with client.websocket_connect("/ws/PUB001?clientId=g2&name=Guest") as guest_ws:
+                guest_state = guest_ws.receive_json()
+                host_ws.receive_json()
+                assert "hostToken" not in guest_state
+                assert guest_state["isPublic"] is False
+
+                # Guest cannot toggle room visibility without the hostToken.
+                guest_ws.send_json({"type": "CMD_SET_PUBLIC", "isPublic": True, "hostToken": "fake"})
+                host_ws.send_json({"type": "CMD_SET_PUBLIC", "isPublic": True, "hostToken": host_token})
+                updated = host_ws.receive_json()
+                guest_updated = guest_ws.receive_json()
+                assert updated["isPublic"] is True
+                assert guest_updated["isPublic"] is True
+                assert "hostToken" not in updated
+
+                res = client.get("/public-rooms")
+                assert res.status_code == 200
+                codes = [r["roomCode"] for r in res.json()["rooms"]]
+                assert "PUB001" in codes
+
+                host_ws.send_json({"type": "CMD_SET_PUBLIC", "isPublic": False, "hostToken": host_token})
+                assert host_ws.receive_json()["isPublic"] is False
+                res_after = client.get("/public-rooms")
+                assert res_after.status_code == 200
+                assert "PUB001" not in [r["roomCode"] for r in res_after.json()["rooms"]]
+
+
+def test_my_rooms_status_endpoint() -> None:
+    server_main.hub.room_creates.clear()
+    with TestClient(server_main.app) as client:
+        with client.websocket_connect("/ws/MYR001?clientId=m1&name=Alice&create=true") as ws:
+            ws.receive_json()
+            res = client.post("/my-rooms", json={"codes": ["myr-001", "NOPE99", "MYR001"]})
+            assert res.status_code == 200
+            rooms = res.json()["rooms"]
+            assert len(rooms) == 1
+            assert rooms[0]["roomCode"] == "MYR001"
+            assert rooms[0]["isPublic"] is False
+            assert rooms[0]["memberCount"] == 1

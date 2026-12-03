@@ -4,15 +4,18 @@ import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchPlaylists, sear
 import { MAX_IMPORT_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
 import { DEFAULT_SERVER_URL, generateRoomCode, parseConfigServer, safeThumbnailUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
-import { currentTrack, type ClientMessage, type RoomState, type Track, type TrackInput } from './lib/protocol';
+import { currentTrack, type ClientMessage, type RoomState, type RoomSummary, type Track, type TrackInput } from './lib/protocol';
 import { RoomSocket, type ConnectionState } from './lib/socket';
 import { YouTubeEngine } from './lib/youtube';
 
 // ---------- persistence (per-browser conveniences only) ----------
-const KEY = { name: 'jw.name', server: 'jw.server', client: 'jw.clientId', room: 'jw.room', remoteServer: 'jw.remoteServer' };
+const KEY = { name: 'jw.name', server: 'jw.server', client: 'jw.clientId', room: 'jw.room', remoteServer: 'jw.remoteServer', hostTokens: 'jw.hostTokens', myRooms: 'jw.myRooms' };
 function load(k: string): string | null { try { return localStorage.getItem(k); } catch { return null; } }
 function save(k: string, v: string | null): void {
   try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* storage blocked */ }
+}
+function loadJson<T>(k: string, fallback: T): T {
+  try { const raw = load(k); return raw ? (JSON.parse(raw) as T) : fallback; } catch { return fallback; }
 }
 
 // Per tab, not per browser: the server replaces any socket with the same clientId, so two tabs
@@ -71,6 +74,12 @@ export const clockSynced = signal(false);
 export const bestRttMs = signal(0);
 export const isJoining = signal(false);
 export const joinError = signal<string | null>(null);
+export const publicRooms = signal<RoomSummary[]>([]);
+export const myRooms = signal<RoomSummary[]>([]);
+export const roomsLoading = signal(false);
+const hostTokens = signal<Record<string, string>>(loadJson<Record<string, string>>(KEY.hostTokens, {}));
+const myRoomCodes = signal<string[]>(loadJson<string[]>(KEY.myRooms, []));
+export const isRoomHost = computed(() => !!(roomCode.value && hostTokens.value[roomCode.value]));
 /** An invite from the URL; its serverUrl (https only) is used only when joining that room. */
 export const pendingInvite = signal<{ roomCode: string; serverUrl: string | null } | null>(null);
 
@@ -140,6 +149,13 @@ export const socket = new RoomSocket({
     connectionError.value = state === 'CONNECTED' ? null : error;
   },
   onRoomState(state) {
+    if (state.hostToken) {
+      const next = { ...hostTokens.value, [state.roomCode]: state.hostToken };
+      const keys = Object.keys(next);
+      if (keys.length > 20) delete next[keys[0]];
+      hostTokens.value = next;
+      save(KEY.hostTokens, JSON.stringify(next));
+    }
     const hadPrior = lastNotifiedVersion !== -1;
     if (state.stateVersion > lastNotifiedVersion) {
       lastNotifiedVersion = state.stateVersion;
@@ -220,6 +236,9 @@ function enterRoom(code: string, server: string, create: boolean, persistServer 
     serverUrl.value = cleanServer;
   }
   stampRoom(code, cleanServer);
+  const nextCodes = [code, ...myRoomCodes.value.filter((c) => c !== code)].slice(0, 10);
+  myRoomCodes.value = nextCodes;
+  save(KEY.myRooms, JSON.stringify(nextCodes));
   roomServer.value = cleanServer;
   lastNotifiedVersion = -1;
   recentIds.length = 0;
@@ -342,6 +361,48 @@ export function dismissSuggestion(t: Track): void {
 
 export function setAutoplay(enabled: boolean): void {
   socket.send({ type: 'CMD_SET_AUTOPLAY', enabled });
+}
+
+export function toggleRoomPublic(): void {
+  const r = room.value;
+  if (!r) return;
+  const token = hostTokens.value[r.roomCode];
+  if (!token) return;
+  const next = !r.isPublic;
+  socket.send({ type: 'CMD_SET_PUBLIC', isPublic: next, hostToken: token });
+  showToast(next ? 'Room is now public' : 'Room is now private');
+}
+
+export async function refreshLobbyRooms(): Promise<void> {
+  const base = (serverUrl.value || DEFAULT_SERVER_URL).trim().replace(/\/+$/, '');
+  roomsLoading.value = true;
+  try {
+    const savedCodes = myRoomCodes.value;
+    const [pubRes, myRes] = await Promise.all([
+      fetch(`${base}/public-rooms`),
+      savedCodes.length
+        ? fetch(`${base}/my-rooms`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ codes: savedCodes }),
+          })
+        : Promise.resolve(null),
+    ]);
+    if (pubRes.ok) {
+      const data = (await pubRes.json()) as { rooms?: RoomSummary[] };
+      publicRooms.value = Array.isArray(data.rooms) ? data.rooms : [];
+    }
+    if (myRes && myRes.ok) {
+      const data = (await myRes.json()) as { rooms?: RoomSummary[] };
+      myRooms.value = Array.isArray(data.rooms) ? data.rooms : [];
+    } else if (!savedCodes.length) {
+      myRooms.value = [];
+    }
+  } catch {
+    /* ignore offline/network errors */
+  } finally {
+    roomsLoading.value = false;
+  }
 }
 
 export function selectTrack(queueItemId: string): void {

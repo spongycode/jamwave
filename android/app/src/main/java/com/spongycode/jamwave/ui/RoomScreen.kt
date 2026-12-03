@@ -60,7 +60,9 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
@@ -889,30 +891,70 @@ private fun RoomTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Surface(
-            color = CardDark,
-            shape = CircleShape,
-            border = BorderStroke(1.dp, BorderSubtle),
-            modifier = Modifier.clickable(onClick = onShareClick),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                color = CardDark,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.clickable(onClick = onShareClick),
             ) {
-                Text(
-                    text = uiState.roomCode,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    color = TextPrimary,
-                )
-                Icon(
-                    imageVector = Icons.Rounded.Share,
-                    contentDescription = "Share room",
-                    tint = TextMuted,
-                    modifier = Modifier.size(14.dp),
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = uiState.roomCode,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = TextPrimary,
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share room",
+                        tint = TextMuted,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+
+            val isPublic = uiState.roomState?.isPublic == true
+            if (uiState.isRoomHost || isPublic) {
+                Surface(
+                    color = if (isPublic) AccentViolet.copy(alpha = 0.22f) else CardDark,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, if (isPublic) AccentViolet.copy(alpha = 0.5f) else BorderSubtle),
+                    modifier = if (uiState.isRoomHost) {
+                        Modifier
+                            .clip(CircleShape)
+                            .clickable { JamWaveCoordinator.toggleRoomPublic() }
+                    } else {
+                        Modifier
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isPublic) Icons.Rounded.Public else Icons.Rounded.Lock,
+                            contentDescription = if (isPublic) "Public room" else "Private room",
+                            tint = if (isPublic) AccentSoft else TextMuted,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = if (isPublic) "Public" else "Private",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPublic) AccentSoft else TextMuted,
+                        )
+                    }
+                }
             }
         }
 

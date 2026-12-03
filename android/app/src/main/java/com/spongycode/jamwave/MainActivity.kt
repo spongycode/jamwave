@@ -69,9 +69,13 @@ class MainActivity : ComponentActivity() {
                         pendingInvite = uiState.pendingInvite,
                         isJoiningRoom = uiState.isJoiningRoom,
                         joinError = uiState.joinError,
+                        publicRooms = uiState.publicRooms,
+                        myRooms = uiState.myRooms,
+                        isLoadingRooms = uiState.isLoadingLobbyRooms,
                         updateState = uiState.updateState,
                         onSelectThemePreference = { JamWaveCoordinator.setThemePreference(it) },
                         onSelectThemeStyle = { JamWaveCoordinator.setThemeStyle(it) },
+                        onRefreshRooms = { serverUrl -> JamWaveCoordinator.refreshLobbyRooms(serverUrl) },
                         onClearJoinError = { JamWaveCoordinator.clearJoinError() },
                         onClearPendingInvite = { JamWaveCoordinator.setPendingInvite(null) },
                         onCheckForUpdate = {
