@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from analytics import EventLog, client_kind
-from sync_core import RoomState, clean_track_input, monotonic_server_ms
+from sync_core import REACTION_EMOJIS, RoomState, clean_track_input, monotonic_server_ms
 
 BARRIER_TIMEOUT_SECONDS = 5.0
 EMPTY_ROOM_TTL_SECONDS = 120.0
@@ -305,7 +305,7 @@ class RoomHub:
 
         if msg_type == "CMD_REACT":
             emoji = str(msg.get("emoji") or "").strip()
-            if emoji in ("🔥", "❤️", "🙌", "😭", "🎵"):
+            if emoji in REACTION_EMOJIS:
                 await self.broadcast_json(
                     code,
                     {

@@ -45,6 +45,7 @@ export interface RoomState {
   lastActionBy: string | null;
   lastActionClientId: string | null;
   lastActionLabel: string | null;
+  reactionEmojis?: string[];
 }
 
 export interface RoomSummary {

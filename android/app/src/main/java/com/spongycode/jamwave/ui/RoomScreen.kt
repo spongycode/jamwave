@@ -1402,24 +1402,27 @@ private fun PlayerStage(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("🔥", "❤️", "🙌", "😭", "🎵").forEach { emoji ->
-                    Surface(
-                        color = CardElevated,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { JamWaveCoordinator.sendReaction(emoji) },
-                    ) {
-                        Text(
-                            text = emoji,
-                            fontSize = 15.sp,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                        )
+            val reactionEmojis = uiState.roomState?.reactionEmojis.orEmpty()
+            if (reactionEmojis.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    reactionEmojis.forEach { emoji ->
+                        Surface(
+                            color = CardElevated,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { JamWaveCoordinator.sendReaction(emoji) },
+                        ) {
+                            Text(
+                                text = emoji,
+                                fontSize = 15.sp,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            )
+                        }
                     }
                 }
             }

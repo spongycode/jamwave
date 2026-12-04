@@ -683,11 +683,12 @@ def test_reaction_broadcast_and_allowlist() -> None:
     server_main.hub.room_creates.clear()
     with TestClient(server_main.app) as client:
         with client.websocket_connect("/ws/REACT1?clientId=r1&name=One&create=true") as ws1:
-            ws1.receive_json()
+            initial = ws1.receive_json()
+            assert "👎" in initial["reactionEmojis"]
             with client.websocket_connect("/ws/REACT1?clientId=r2&name=Two") as ws2:
                 ws2.receive_json()
                 ws1.receive_json()
                 ws1.send_json({"type": "CMD_REACT", "emoji": "bad-text"})
-                ws1.send_json({"type": "CMD_REACT", "emoji": "🔥"})
+                ws1.send_json({"type": "CMD_REACT", "emoji": "👎"})
                 ev = ws2.receive_json()
-                assert ev == {"type": "REACTION", "clientId": "r1", "name": "One", "emoji": "🔥"}
+                assert ev == {"type": "REACTION", "clientId": "r1", "name": "One", "emoji": "👎"}

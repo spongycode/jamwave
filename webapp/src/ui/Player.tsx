@@ -134,18 +134,20 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
         <button class="t-btn t-chip tnum press" disabled={!t} onClick={() => s.seekByDelta(15000)} aria-label="Forward 15 seconds">+15s</button>
       </div>
 
-      <div class="reaction-bar" aria-label="Send reaction">
-        {s.REACTION_EMOJIS.map((emoji) => (
-          <button
-            key={emoji}
-            class="react-btn press"
-            onClick={() => s.sendReaction(emoji)}
-            aria-label={`React ${emoji}`}
-          >
-            {emoji}
-          </button>
-        ))}
-      </div>
+      {(r?.reactionEmojis?.length ?? 0) > 0 && (
+        <div class="reaction-bar" aria-label="Send reaction">
+          {r!.reactionEmojis!.map((emoji) => (
+            <button
+              key={emoji}
+              class="react-btn press"
+              onClick={() => s.sendReaction(emoji)}
+              aria-label={`React ${emoji}`}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      )}
 
       {s.reactions.value.length > 0 && (
         <div class="reaction-layer" aria-hidden="true">

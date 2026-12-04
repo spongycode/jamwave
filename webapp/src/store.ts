@@ -392,8 +392,6 @@ export function setAutoplay(enabled: boolean): void {
   socket.send({ type: 'CMD_SET_AUTOPLAY', enabled });
 }
 
-export const REACTION_EMOJIS = ['🔥', '❤️', '🙌', '😭', '🎵'] as const;
-
 export function sendReaction(emoji: string): void {
   pushReaction(emoji, displayName.value.trim() || 'You');
   socket.send({ type: 'CMD_REACT', emoji });

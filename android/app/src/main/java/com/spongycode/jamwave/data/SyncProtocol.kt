@@ -49,6 +49,7 @@ data class RoomStateDto(
     val lastActionBy: String? = null,
     val lastActionClientId: String? = null,
     val lastActionLabel: String? = null,
+    val reactionEmojis: List<String> = emptyList(),
 ) {
     val currentTrack: TrackDto?
         get() = queue.getOrNull(trackIndex)

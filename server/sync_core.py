@@ -22,6 +22,7 @@ MAX_VIDEO_ID_LEN = 32
 MAX_TITLE_LEN = 200
 MAX_ARTIST_LEN = 200
 MAX_THUMB_LEN = 500
+REACTION_EMOJIS: tuple[str, ...] = ("🔥", "❤️", "🙌", "😭", "🎵", "👎")
 
 
 def clean_track_input(raw: Any) -> dict[str, Any] | None:
@@ -673,6 +674,7 @@ class RoomState:
             "lastActionBy": self.last_action_by,
             "lastActionClientId": self.last_action_client_id,
             "lastActionLabel": self.last_action_label,
+            "reactionEmojis": list(REACTION_EMOJIS),
         }
 
     def _enter_buffering(self, new_index: int, now_ms: int) -> None:
