@@ -272,7 +272,8 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                       <div class="t-label-s muted ellipsis">{t.artist}</div>
                     </div>
                     {t.durationMs > 0 && <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>}
-                    <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.promoteSuggestion(t, false); }} aria-label="Add suggested song"><Icon name="add" /></button>
+                    <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.playNextTrack(t); }} aria-label="Play next" title="Play next"><Icon name="playlistPlay" /></button>
+                    <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.promoteSuggestion(t, false); }} aria-label="Add suggested song" title="Add to queue"><Icon name="add" /></button>
                     <button
                       class="row-remove press"
                       onClick={(e) => { e.stopPropagation(); s.dismissSuggestion(t); }}

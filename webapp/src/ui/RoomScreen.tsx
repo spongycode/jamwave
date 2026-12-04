@@ -8,11 +8,12 @@ import { FullScreenLyrics, InlineLyrics } from './Lyrics';
 import { SearchOverlay, SearchPill } from './Search';
 import { UpNext } from './Queue';
 
-function TopBar({ onShare, onRename, onTheme }: { onShare: () => void; onRename: () => void; onTheme: () => void }) {
+function TopBar({ onShare, onRename, onTheme, onSleep }: { onShare: () => void; onRename: () => void; onTheme: () => void; onSleep: () => void }) {
   const conn = s.connection.value;
   const name = s.displayName.value;
   const isHost = s.isRoomHost.value;
   const isPublic = !!s.room.value?.isPublic;
+  const sleepActive = s.sleepMode.value !== 'off';
   const [dot, text] =
     conn === 'CONNECTING' ? ['var(--amber)', name || 'Connecting'] :
     conn === 'DISCONNECTED' ? ['var(--rose)', name || 'Offline'] :
@@ -45,6 +46,15 @@ function TopBar({ onShare, onRename, onTheme }: { onShare: () => void; onRename:
         <button class="pill me-pill press t-label-s" onClick={onRename} aria-label="Change your name">
           <span class="dot" style={{ background: dot }} />
           <span class="ellipsis">{text}</span>
+        </button>
+        <button
+          class="circle-btn press"
+          style={{ padding: 8, fontSize: 16, color: sleepActive ? 'var(--accent-soft)' : undefined, borderColor: sleepActive ? 'var(--accent-45)' : undefined }}
+          onClick={onSleep}
+          aria-label="Sleep timer"
+          title="Sleep timer"
+        >
+          <Icon name="timer" />
         </button>
         <button
           class="circle-btn press"
@@ -162,11 +172,46 @@ function RenameDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+function SleepDialog({ onClose }: { onClose: () => void }) {
+  const mode = s.sleepMode.value;
+  const remainingMin = typeof mode === 'number' ? Math.max(1, Math.ceil((mode - Date.now()) / 60_000)) : null;
+  const options: { label: string; value: 'off' | 'track' | 15 | 30 | 60; active: boolean }[] = [
+    { label: 'Off', value: 'off', active: mode === 'off' },
+    { label: '15 min', value: 15, active: false },
+    { label: '30 min', value: 30, active: false },
+    { label: '60 min', value: 60, active: false },
+    { label: 'After current track', value: 'track', active: mode === 'track' },
+  ];
+  return (
+    <Dialog label="Sleep timer" onClose={onClose}>
+      <h2 class="t-title-m" style={{ margin: 0 }}>Sleep timer</h2>
+      {remainingMin !== null && (
+        <div class="t-body-s" style={{ color: 'var(--accent-soft)' }}>Leaving room in ~{remainingMin} min</div>
+      )}
+      {mode === 'track' && (
+        <div class="t-body-s" style={{ color: 'var(--accent-soft)' }}>Leaving after this track finishes</div>
+      )}
+      <div class="sleep-grid">
+        {options.map((o) => (
+          <button
+            key={String(o.value)}
+            class={`btn-secondary press ${o.active ? 'active-opt' : ''}`}
+            style={{ height: 42, fontSize: 14, justifyContent: 'flex-start', padding: '0 14px' }}
+            onClick={() => { s.setSleepTimer(o.value); onClose(); }}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
 export function RoomScreen() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [lyricsVisible, setLyricsVisible] = useState(true);
   const [lyricsFull, setLyricsFull] = useState(false);
-  const [dialog, setDialog] = useState<'share' | 'rename' | 'theme' | null>(null);
+  const [dialog, setDialog] = useState<'share' | 'rename' | 'theme' | 'sleep' | null>(null);
   const t = s.track.value;
 
   useEffect(() => {
@@ -190,7 +235,7 @@ export function RoomScreen() {
   return (
     <main class="room">
       <div class="room-grid">
-        <TopBar onShare={() => setDialog('share')} onRename={() => setDialog('rename')} onTheme={() => setDialog('theme')} />
+        <TopBar onShare={() => setDialog('share')} onRename={() => setDialog('rename')} onTheme={() => setDialog('theme')} onSleep={() => setDialog('sleep')} />
         <Listeners />
         <div class="room-col left">
           <PlayerStage lyricsVisible={lyricsVisible} onToggleLyrics={() => setLyricsVisible(!lyricsVisible)} />
@@ -206,6 +251,7 @@ export function RoomScreen() {
       {dialog === 'share' && <ShareDialog onClose={() => setDialog(null)} />}
       {dialog === 'rename' && <RenameDialog onClose={() => setDialog(null)} />}
       {dialog === 'theme' && <ThemeDialog onClose={() => setDialog(null)} />}
+      {dialog === 'sleep' && <SleepDialog onClose={() => setDialog(null)} />}
     </main>
   );
 }

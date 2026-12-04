@@ -60,9 +60,10 @@ export interface RoomSummary {
 
 export interface Pong { type: 'PONG'; t1: number; t2: number; t3: number }
 export interface SeekingStatus { type: 'SEEKING_STATUS'; clientId: string; name: string; isSeeking: boolean }
+export interface ReactionMsg { type: 'REACTION'; clientId: string; name: string; emoji: string }
 export interface RoomError { type: 'ROOM_ERROR'; code: string; message: string }
 
-export type ServerMessage = RoomState | Pong | SeekingStatus | RoomError;
+export type ServerMessage = RoomState | Pong | SeekingStatus | ReactionMsg | RoomError;
 
 export type ClientMessage =
   | { type: 'PING'; t1: number }
@@ -79,6 +80,7 @@ export type ClientMessage =
   | { type: 'CMD_RENAME'; name: string }
   | { type: 'CMD_SET_AUTOPLAY'; enabled: boolean }
   | { type: 'CMD_SET_PUBLIC'; isPublic: boolean; hostToken: string }
+  | { type: 'CMD_REACT'; emoji: string }
   | { type: 'CMD_SET_SUGGESTIONS'; seedVideoId: string; tracks: TrackInput[]; replace: boolean }
   | { type: 'CMD_DISMISS_SUGGESTION'; videoId: string };
 

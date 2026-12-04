@@ -61,9 +61,18 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           <div class="t-label-s muted ellipsis">{r.artist} • {formatDuration(r.durationMs)}</div>
         </div>
         <button
+          class="res-btn queue press"
+          onClick={(e) => { e.stopPropagation(); setQueued(new Set([...queued, r.videoId])); s.playNextTrack(r); }}
+          aria-label="Play next"
+          title="Play next"
+        >
+          <Icon name="playlistPlay" />
+        </button>
+        <button
           class={`res-btn queue press ${done ? 'done' : ''}`}
           onClick={(e) => { e.stopPropagation(); setQueued(new Set([...queued, r.videoId])); s.addTrack(r, false); }}
           aria-label="Add to queue"
+          title="Add to queue"
         >
           <Icon name={done ? 'check' : 'add'} />
         </button>

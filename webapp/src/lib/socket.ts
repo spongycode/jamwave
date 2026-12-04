@@ -1,7 +1,7 @@
 // Reconnecting room WebSocket with SNTP ping bursts (port of android RoomWebSocketClient.kt).
 import { ClockSync } from './clock';
 import { wsUrl } from './links';
-import type { ClientMessage, RoomState, SeekingStatus, ServerMessage } from './protocol';
+import type { ClientMessage, ReactionMsg, RoomState, SeekingStatus, ServerMessage } from './protocol';
 
 export type ConnectionState = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED';
 
@@ -9,6 +9,7 @@ export interface SocketListener {
   onConnection(state: ConnectionState, error: string | null): void;
   onRoomState(state: RoomState): void;
   onSeeking(status: SeekingStatus): void;
+  onReaction?(reaction: ReactionMsg): void;
   onClock(): void;
   /** The server refused the room (invalid code / not found); no reconnect follows. */
   onRejected(message: string): void;
@@ -110,6 +111,9 @@ export class RoomSocket {
           break;
         case 'SEEKING_STATUS':
           this.listener.onSeeking(msg);
+          break;
+        case 'REACTION':
+          this.listener.onReaction?.(msg);
           break;
         case 'ROOM_ERROR':
           this.rejectedMessage = msg.message;

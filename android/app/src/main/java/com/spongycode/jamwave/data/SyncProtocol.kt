@@ -74,6 +74,20 @@ data class SeekingStatusDto(
 )
 
 @Serializable
+data class ReactionDto(
+    val type: String,
+    val clientId: String,
+    val name: String,
+    val emoji: String,
+)
+
+@Serializable
+data class OutgoingReact(
+    val type: String = "CMD_REACT",
+    val emoji: String,
+)
+
+@Serializable
 data class OutgoingPing(
     val type: String = "PING",
     val t1: Long,

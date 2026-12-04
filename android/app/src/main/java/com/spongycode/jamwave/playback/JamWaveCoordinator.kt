@@ -28,11 +28,13 @@ import com.spongycode.jamwave.data.toOutgoingItem
 import com.spongycode.jamwave.data.OutgoingDismissSuggestion
 import com.spongycode.jamwave.data.OutgoingMoveTrack
 import com.spongycode.jamwave.data.OutgoingPause
+import com.spongycode.jamwave.data.OutgoingReact
 import com.spongycode.jamwave.data.OutgoingReady
 import com.spongycode.jamwave.data.OutgoingRename
 import com.spongycode.jamwave.data.OutgoingSeek
 import com.spongycode.jamwave.data.OutgoingSeeking
 import com.spongycode.jamwave.data.MyRoomsRequestDto
+import com.spongycode.jamwave.data.ReactionDto
 import com.spongycode.jamwave.data.OutgoingSetAutoplay
 import com.spongycode.jamwave.data.OutgoingSetPublic
 import com.spongycode.jamwave.data.OutgoingSetSuggestions
@@ -75,6 +77,13 @@ data class UndoDeleteEvent(
     val track: TrackDto,
     val originalIndex: Int,
     val wasActiveTrack: Boolean,
+)
+
+data class FloatingReaction(
+    val id: Long,
+    val emoji: String,
+    val name: String,
+    val xFraction: Float,
 )
 
 sealed interface AppUpdateUiState {
@@ -160,6 +169,9 @@ data class JamWaveUiState(
     val publicRooms: List<RoomSummaryDto> = emptyList(),
     val myRooms: List<RoomSummaryDto> = emptyList(),
     val isLoadingLobbyRooms: Boolean = false,
+    val reactions: List<FloatingReaction> = emptyList(),
+    val sleepTimerEndMs: Long? = null,
+    val sleepAfterTrack: Boolean = false,
 ) {
     val effectiveAutoplay: Boolean
         get() = if (roomState?.suggestionsSupported == true) roomState.autoplay else localAutoplay
@@ -210,6 +222,9 @@ object JamWaveCoordinator : RoomSocketListener {
     private var lastSearchedFilter: SearchFilter = SearchFilter.SONGS
     private var lyricsJob: Job? = null
     private var playlistJob: Job? = null
+    private var sleepJob: Job? = null
+    private var sleepAfterTrackItemId: String? = null
+    private var reactionSeq: Long = 0L
 
     @Volatile
     private var playlistStore: SavedPlaylistStore? = null
@@ -669,6 +684,9 @@ object JamWaveCoordinator : RoomSocketListener {
     }
 
     fun leaveRoom() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepAfterTrackItemId = null
         lyricsJob?.cancel()
         suggestionsJob?.cancel()
         suggestionsFetchingSeedId = null
@@ -992,6 +1010,80 @@ object JamWaveCoordinator : RoomSocketListener {
             }
         }
         wsClient.send(OutgoingAddTrack(baseStateVersion = version, playNow = playNow, track = track))
+    }
+
+    fun playNext(track: TrackDto) {
+        val room = _uiState.value.roomState
+        val version = room?.stateVersion ?: 0
+        val insertIndex = room?.trackIndex?.takeIf { it >= 0 }?.plus(1)
+        val labelled = track.copy(addedBy = _uiState.value.displayName.ifBlank { track.addedBy })
+        _uiState.update { cur ->
+            cur.copy(
+                dismissedSuggestionVideoIds = cur.dismissedSuggestionVideoIds - track.videoId,
+                localSuggestions = cur.localSuggestions.filterNot { it.videoId == track.videoId },
+            )
+        }
+        wsClient.send(
+            OutgoingAddTrack(
+                baseStateVersion = version,
+                playNow = false,
+                track = labelled,
+                insertIndex = insertIndex,
+            ),
+        )
+        _toastEvents.tryEmit("Playing next: ${track.title}")
+    }
+
+    fun sendReaction(emoji: String) {
+        val name = _uiState.value.displayName.ifBlank { "You" }
+        pushFloatingReaction(emoji, name)
+        wsClient.send(OutgoingReact(emoji = emoji))
+    }
+
+    fun setSleepTimer(minutes: Int?, afterTrack: Boolean) {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepAfterTrackItemId = null
+        if (afterTrack) {
+            val activeId = _uiState.value.roomState?.currentTrack?.queueItemId
+            if (activeId == null) {
+                _uiState.update { it.copy(sleepTimerEndMs = null, sleepAfterTrack = false) }
+                _toastEvents.tryEmit("No track playing right now")
+                return
+            }
+            sleepAfterTrackItemId = activeId
+            _uiState.update { it.copy(sleepTimerEndMs = null, sleepAfterTrack = true) }
+            _toastEvents.tryEmit("Sleep timer: after current track")
+            return
+        }
+        if (minutes == null || minutes <= 0) {
+            _uiState.update { it.copy(sleepTimerEndMs = null, sleepAfterTrack = false) }
+            _toastEvents.tryEmit("Sleep timer off")
+            return
+        }
+        val durationMs = minutes * 60_000L
+        val endMs = System.currentTimeMillis() + durationMs
+        _uiState.update { it.copy(sleepTimerEndMs = endMs, sleepAfterTrack = false) }
+        _toastEvents.tryEmit("Sleep timer: $minutes min")
+        sleepJob = scope.launch {
+            delay(durationMs)
+            _toastEvents.tryEmit("Sleep timer ended")
+            leaveRoom()
+        }
+    }
+
+    private fun pushFloatingReaction(emoji: String, name: String) {
+        val id = ++reactionSeq
+        val xFraction = 0.14f + kotlin.random.Random.nextFloat() * 0.72f
+        _uiState.update { cur ->
+            cur.copy(reactions = (cur.reactions.takeLast(14) + FloatingReaction(id, emoji, name, xFraction)))
+        }
+        scope.launch {
+            delay(2200L)
+            _uiState.update { cur ->
+                cur.copy(reactions = cur.reactions.filterNot { it.id == id })
+            }
+        }
     }
 
     /**
@@ -1363,6 +1455,13 @@ object JamWaveCoordinator : RoomSocketListener {
 
     override fun onRoomState(state: RoomStateDto) {
         lastRoomStateElapsedMs = SystemClock.elapsedRealtime()
+        if (_uiState.value.sleepAfterTrack && sleepAfterTrackItemId != null) {
+            if (state.currentTrack?.queueItemId != sleepAfterTrackItemId) {
+                _toastEvents.tryEmit("Sleep timer ended")
+                leaveRoom()
+                return
+            }
+        }
         val receivedToken = state.hostToken?.takeIf { it.isNotBlank() }
         if (receivedToken != null) {
             prefs?.saveHostToken(state.roomCode, receivedToken)
@@ -1528,6 +1627,12 @@ object JamWaveCoordinator : RoomSocketListener {
                 kotlinx.coroutines.delay(3000L)
                 _uiState.update { it.copy(seekingNotice = null) }
             }
+        }
+    }
+
+    override fun onReaction(reaction: ReactionDto) {
+        scope.launch {
+            pushFloatingReaction(reaction.emoji, reaction.name)
         }
     }
 

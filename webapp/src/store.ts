@@ -90,6 +90,8 @@ export const lastDriftMs = signal<number | null>(null);
 export const audioError = signal<string | null>(null);
 export const needsAudioTap = signal(false);
 export const seekingNotice = signal<string | null>(null);
+export const reactions = signal<{ id: number; emoji: string; name: string; leftPct: number }[]>([]);
+export const sleepMode = signal<'off' | 'track' | number>('off');
 
 export const searchQuery = signal('');
 export const searchFilter = signal<SearchFilter>('songs');
@@ -141,7 +143,19 @@ export function dismissToast(): void { clearTimeout(toastTimer); toast.value = n
 let lastNotifiedVersion = -1;
 let seekingTimer: ReturnType<typeof setTimeout> | undefined;
 let lastOptimisticSeekAt = 0;
+let reactionSeq = 0;
+let sleepTimerId: ReturnType<typeof setTimeout> | undefined;
+let sleepAfterTrackItemId: string | null = null;
 const recentIds: string[] = [];
+
+function pushReaction(emoji: string, name: string): void {
+  const id = ++reactionSeq;
+  const leftPct = 14 + Math.round(Math.random() * 72);
+  reactions.value = [...reactions.value.slice(-14), { id, emoji, name, leftPct }];
+  setTimeout(() => {
+    reactions.value = reactions.value.filter((r) => r.id !== id);
+  }, 2200);
+}
 
 export const socket = new RoomSocket({
   onConnection(state, error) {
@@ -163,11 +177,22 @@ export const socket = new RoomSocket({
       if (hadPrior && actor && actor !== clientId && by && label) showToast(`${by} ${label}`);
     }
     for (const t of state.queue) recordRecent(t.videoId);
+    if (sleepMode.value === 'track' && sleepAfterTrackItemId) {
+      const activeId = currentTrack(state)?.queueItemId ?? null;
+      if (activeId !== sleepAfterTrackItemId) {
+        leaveRoom();
+        showToast('Sleep timer ended');
+        return;
+      }
+    }
     room.value = state;
     engine.setRoom(state);
     maybeRefreshSuggestions(state);
     ensureLyricsIfWanted();
     updateMediaSession();
+  },
+  onReaction(reaction) {
+    pushReaction(reaction.emoji, reaction.name);
   },
   onSeeking(status) {
     clearTimeout(seekingTimer);
@@ -285,6 +310,10 @@ function resetRoom(): void {
   lyrics.value = null;
   lyricsItemId.value = null;
   needsAudioTap.value = false;
+  reactions.value = [];
+  clearTimeout(sleepTimerId);
+  sleepAfterTrackItemId = null;
+  sleepMode.value = 'off';
   clearMediaSession();
 }
 
@@ -361,6 +390,55 @@ export function dismissSuggestion(t: Track): void {
 
 export function setAutoplay(enabled: boolean): void {
   socket.send({ type: 'CMD_SET_AUTOPLAY', enabled });
+}
+
+export const REACTION_EMOJIS = ['🔥', '❤️', '🙌', '😭', '🎵'] as const;
+
+export function sendReaction(emoji: string): void {
+  pushReaction(emoji, displayName.value.trim() || 'You');
+  socket.send({ type: 'CMD_REACT', emoji });
+}
+
+export function playNextTrack(t: TrackInput): void {
+  const r = room.value;
+  const insertIndex = r && r.trackIndex >= 0 ? r.trackIndex + 1 : undefined;
+  socket.send({
+    type: 'CMD_ADD_TRACK',
+    baseStateVersion: version(),
+    playNow: false,
+    insertIndex,
+    track: { ...t, addedBy: displayName.value.trim() || t.addedBy || 'Listener' },
+  });
+  showToast(`Playing next: ${t.title}`);
+}
+
+export function setSleepTimer(option: 'off' | 'track' | 15 | 30 | 60): void {
+  clearTimeout(sleepTimerId);
+  sleepAfterTrackItemId = null;
+  if (option === 'off') {
+    sleepMode.value = 'off';
+    showToast('Sleep timer off');
+    return;
+  }
+  if (option === 'track') {
+    const activeId = currentTrack(room.value)?.queueItemId ?? null;
+    if (!activeId) {
+      sleepMode.value = 'off';
+      showToast('No track playing right now');
+      return;
+    }
+    sleepAfterTrackItemId = activeId;
+    sleepMode.value = 'track';
+    showToast('Sleep timer: after current track');
+    return;
+  }
+  const ms = option * 60_000;
+  sleepMode.value = Date.now() + ms;
+  sleepTimerId = setTimeout(() => {
+    leaveRoom();
+    showToast('Sleep timer ended');
+  }, ms);
+  showToast(`Sleep timer: ${option} min`);
 }
 
 export function toggleRoomPublic(): void {

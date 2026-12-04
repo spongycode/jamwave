@@ -529,6 +529,21 @@ img { display: block; }
 .lobby-count { flex: none; }
 .lobby-empty { padding: 14px; background: var(--card); border: 1px dashed var(--border); border-radius: 16px; text-align: center; }
 .spin-icon { animation: spin 0.9s linear infinite; }
+.reaction-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 2px; }
+.react-btn { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); font-size: 16px; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.12s, background-color 0.14s; }
+.react-btn:hover { background: var(--hover-tint); transform: translateY(-1px); }
+.reaction-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.reaction-float { position: absolute; bottom: 54px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; animation: floatUp 2.1s cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
+.reaction-emoji { font-size: 28px; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.35)); }
+.reaction-name { padding: 2px 7px; border-radius: 999px; background: var(--scrim); color: #fff; font-size: 10px; white-space: nowrap; }
+@keyframes floatUp {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(0.7); }
+  18% { opacity: 1; transform: translate(-50%, -18px) scale(1.06); }
+  80% { opacity: 0.95; transform: translate(-50%, -140px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -195px) scale(0.9); }
+}
+.sleep-grid { display: flex; flex-direction: column; gap: 8px; }
+.btn-secondary.active-opt { border-color: var(--accent); background: var(--accent-22); color: var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

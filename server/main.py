@@ -303,6 +303,21 @@ class RoomHub:
             )
             return
 
+        if msg_type == "CMD_REACT":
+            emoji = str(msg.get("emoji") or "").strip()
+            if emoji in ("🔥", "❤️", "🙌", "😭", "🎵"):
+                await self.broadcast_json(
+                    code,
+                    {
+                        "type": "REACTION",
+                        "clientId": client_id,
+                        "name": member.name,
+                        "emoji": emoji,
+                    },
+                    exclude_client_id=client_id,
+                )
+            return
+
         if msg_type == "CMD_SET_SUGGESTIONS":
             seed = str(msg.get("seedVideoId") or "")
             raw_tracks = msg.get("tracks") or []

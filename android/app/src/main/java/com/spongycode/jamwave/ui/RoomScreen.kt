@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -56,8 +57,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloseFullscreen
@@ -102,6 +105,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -133,6 +137,10 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -190,6 +198,7 @@ fun RoomScreen(
     var saveQueueDialogOpen by remember { mutableStateOf(false) }
     var themeDialogOpen by remember { mutableStateOf(false) }
     var listenersSheetOpen by remember { mutableStateOf(false) }
+    var sleepSheetOpen by remember { mutableStateOf(false) }
     var lyricsVisible by remember { mutableStateOf(true) }
     var lyricsFullscreen by remember { mutableStateOf(false) }
     var searchInput by remember { mutableStateOf(uiState.searchQuery) }
@@ -200,6 +209,7 @@ fun RoomScreen(
         renameDialogOpen = false
         saveQueueDialogOpen = false
         listenersSheetOpen = false
+        sleepSheetOpen = false
         searchExpanded = false
         lyricsFullscreen = false
     }
@@ -278,6 +288,7 @@ fun RoomScreen(
                 uiState = uiState,
                 onShareClick = { shareDialogOpen = true },
                 onListenersClick = { listenersSheetOpen = true },
+                onSleepClick = { sleepSheetOpen = true },
                 onThemeClick = { themeDialogOpen = true },
                 onLeave = onLeave,
             )
@@ -327,6 +338,7 @@ fun RoomScreen(
                 isLoadingSuggestions = uiState.isLoadingSuggestions,
                 onToggleAutoplay = { enabled -> JamWaveCoordinator.setAutoplay(enabled) },
                 onQueueSuggestion = { track -> JamWaveCoordinator.promoteSuggestion(track, playNow = false) },
+                onPlayNextSuggestion = { track -> JamWaveCoordinator.playNext(track) },
                 onPlaySuggestion = { track -> JamWaveCoordinator.promoteSuggestion(track, playNow = true) },
                 onDismissSuggestion = { track -> JamWaveCoordinator.dismissSuggestion(track) },
                 onSelect = { JamWaveCoordinator.selectTrack(it.queueItemId) },
@@ -401,6 +413,10 @@ fun RoomScreen(
                 onQueue = { track ->
                     queuedRecently = queuedRecently + track.videoId
                     JamWaveCoordinator.addTrack(track, playNow = false)
+                },
+                onPlayNext = { track ->
+                    queuedRecently = queuedRecently + track.videoId
+                    JamWaveCoordinator.playNext(track)
                 },
                 onPlayNow = { track ->
                     JamWaveCoordinator.addTrack(track, playNow = true)
@@ -507,6 +523,18 @@ fun RoomScreen(
                     renameDialogOpen = true
                 },
                 onDismiss = { listenersSheetOpen = false },
+            )
+        }
+
+        if (sleepSheetOpen) {
+            SleepTimerBottomSheet(
+                sleepTimerEndMs = uiState.sleepTimerEndMs,
+                sleepAfterTrack = uiState.sleepAfterTrack,
+                onSelect = { minutes, afterTrack ->
+                    JamWaveCoordinator.setSleepTimer(minutes, afterTrack)
+                    sleepSheetOpen = false
+                },
+                onDismiss = { sleepSheetOpen = false },
             )
         }
 
@@ -619,6 +647,7 @@ private fun FullScreenSearchOverlay(
     onClear: () -> Unit,
     onClose: () -> Unit,
     onQueue: (TrackDto) -> Unit,
+    onPlayNext: (TrackDto) -> Unit,
     onPlayNow: (TrackDto) -> Unit,
     onAddPlaylist: (tracks: List<TrackDto>, mode: PlaylistAddMode, label: String) -> Unit,
     onSaveImported: (ImportedPlaylist) -> Unit,
@@ -808,6 +837,7 @@ private fun FullScreenSearchOverlay(
                     uiState = uiState,
                     queuedVideoIds = queuedVideoIds,
                     onQueue = onQueue,
+                    onPlayNext = onPlayNext,
                     onPlayNow = onPlayNow,
                 )
             }
@@ -909,10 +939,12 @@ private fun RoomTopBar(
     uiState: JamWaveUiState,
     onShareClick: () -> Unit,
     onListenersClick: () -> Unit,
+    onSleepClick: () -> Unit,
     onThemeClick: () -> Unit,
     onLeave: () -> Unit,
 ) {
     val memberCount = (uiState.roomState?.members?.size ?: 0).coerceAtLeast(1)
+    val sleepActive = uiState.sleepTimerEndMs != null || uiState.sleepAfterTrack
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1023,6 +1055,14 @@ private fun RoomTopBar(
                         color = TextPrimary,
                     )
                 }
+            }
+
+            IconButton(onClick = onSleepClick) {
+                Icon(
+                    imageVector = Icons.Rounded.Bedtime,
+                    contentDescription = "Sleep timer",
+                    tint = if (sleepActive) AccentSoft else TextMuted,
+                )
             }
 
             IconButton(onClick = onThemeClick) {
@@ -1361,7 +1401,89 @@ private fun PlayerStage(
                     }
                 }
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf("🔥", "❤️", "🙌", "😭", "🎵").forEach { emoji ->
+                    Surface(
+                        color = CardElevated,
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { JamWaveCoordinator.sendReaction(emoji) },
+                    ) {
+                        Text(
+                            text = emoji,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
         }
+            if (uiState.reactions.isNotEmpty()) {
+                FloatingReactionsLayer(
+                    reactions = uiState.reactions,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingReactionsLayer(
+    reactions: List<com.spongycode.jamwave.playback.FloatingReaction>,
+    modifier: Modifier = Modifier,
+) {
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .onSizeChanged { boxSize = it },
+    ) {
+        reactions.forEach { item ->
+            key(item.id) {
+                val progress = remember { Animatable(0f) }
+                LaunchedEffect(item.id) {
+                    progress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 2000, easing = LinearEasing),
+                    )
+                }
+                val p = progress.value
+                val alpha = when {
+                    p < 0.15f -> p / 0.15f
+                    p > 0.75f -> ((1f - p) / 0.25f).coerceIn(0f, 1f)
+                    else -> 1f
+                }
+                val xPx = (boxSize.width * item.xFraction).roundToInt()
+                val startY = (boxSize.height * 0.72f)
+                val yPx = (startY - p * boxSize.height * 0.62f).roundToInt()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .offset { IntOffset(x = (xPx - 28).coerceAtLeast(0), y = yPx) }
+                        .graphicsLayer { this.alpha = alpha },
+                ) {
+                    Text(text = item.emoji, fontSize = 26.sp)
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.65f),
+                        shape = CircleShape,
+                    ) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1465,6 +1587,7 @@ private fun UpNextQueueList(
     isLoadingSuggestions: Boolean,
     onToggleAutoplay: (Boolean) -> Unit,
     onQueueSuggestion: (TrackDto) -> Unit,
+    onPlayNextSuggestion: (TrackDto) -> Unit,
     onPlaySuggestion: (TrackDto) -> Unit,
     onDismissSuggestion: (TrackDto) -> Unit,
     onSelect: (TrackDto) -> Unit,
@@ -1931,6 +2054,7 @@ private fun UpNextQueueList(
                         SuggestedTrackRow(
                             track = track,
                             onQueue = { onQueueSuggestion(track) },
+                            onPlayNext = { onPlayNextSuggestion(track) },
                             onPlay = { onPlaySuggestion(track) },
                         )
                     }
@@ -2023,6 +2147,7 @@ private fun SwipeLeftDeleteBox(
 private fun SuggestedTrackRow(
     track: TrackDto,
     onQueue: () -> Unit,
+    onPlayNext: () -> Unit,
     onPlay: () -> Unit,
 ) {
     Surface(
@@ -2075,7 +2200,23 @@ private fun SuggestedTrackRow(
             Surface(
                 color = CardElevated,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onPlayNext),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                        contentDescription = "Play next",
+                        tint = TextMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            Surface(
+                color = CardElevated,
+                shape = CircleShape,
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
@@ -2100,6 +2241,7 @@ private fun SearchResultsList(
     uiState: JamWaveUiState,
     queuedVideoIds: Set<String>,
     onQueue: (TrackDto) -> Unit,
+    onPlayNext: (TrackDto) -> Unit,
     onPlayNow: (TrackDto) -> Unit,
 ) {
     val trimmed = query.trim()
@@ -2180,7 +2322,20 @@ private fun SearchResultsList(
                         Surface(
                             color = CardDark,
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.clip(CircleShape).clickable { onPlayNext(item) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                contentDescription = "Play next",
+                                tint = TextMuted,
+                                modifier = Modifier
+                                    .padding(9.dp)
+                                    .size(16.dp),
+                            )
+                        }
+                        Surface(
+                            color = CardDark,
+                            shape = CircleShape,
                             modifier = Modifier.clip(CircleShape).clickable { onQueue(item) },
                         ) {
                             Icon(
@@ -2866,6 +3021,81 @@ private fun formatDuration(ms: Long): String {
     val min = totalSec / 60L
     val sec = totalSec % 60L
     return String.format(Locale.US, "%d:%02d", min, sec)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SleepTimerBottomSheet(
+    sleepTimerEndMs: Long?,
+    sleepAfterTrack: Boolean,
+    onSelect: (minutes: Int?, afterTrack: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val remainingMin = sleepTimerEndMs?.let {
+        ((it - System.currentTimeMillis() + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardDark,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Sleep timer",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+            )
+            if (remainingMin != null) {
+                Text(
+                    text = "Leaving room in ~$remainingMin min",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AccentSoft,
+                )
+            } else if (sleepAfterTrack) {
+                Text(
+                    text = "Leaving after current track finishes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AccentSoft,
+                )
+            }
+            val options = listOf(
+                Triple("Off", null, false),
+                Triple("15 minutes", 15, false),
+                Triple("30 minutes", 30, false),
+                Triple("60 minutes", 60, false),
+                Triple("After current track", null, true),
+            )
+            options.forEach { (label, mins, afterTrack) ->
+                val active = (mins == null && !afterTrack && remainingMin == null && !sleepAfterTrack) ||
+                    (afterTrack && sleepAfterTrack)
+                Surface(
+                    color = if (active) AccentViolet.copy(alpha = 0.16f) else CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onSelect(mins, afterTrack) },
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) AccentSoft else TextPrimary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

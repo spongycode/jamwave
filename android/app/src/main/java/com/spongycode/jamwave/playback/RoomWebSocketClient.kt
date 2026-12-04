@@ -5,6 +5,7 @@ import com.spongycode.jamwave.data.OkHttpDownloader
 import com.spongycode.jamwave.data.OutgoingClockReport
 import com.spongycode.jamwave.data.OutgoingPing
 import com.spongycode.jamwave.data.PongDto
+import com.spongycode.jamwave.data.ReactionDto
 import com.spongycode.jamwave.data.RoomStateDto
 import com.spongycode.jamwave.data.SeekingStatusDto
 import com.spongycode.jamwave.data.protocolJson
@@ -34,6 +35,7 @@ interface RoomSocketListener {
     fun onConnectionChanged(state: ConnectionState, errorMessage: String? = null)
     fun onRoomState(state: RoomStateDto)
     fun onSeekingStatus(status: SeekingStatusDto)
+    fun onReaction(reaction: ReactionDto)
     fun onClockUpdated(bestRttMs: Long, offsetMs: Long)
     fun onRoomRejected(message: String)
 }
@@ -205,6 +207,10 @@ class RoomWebSocketClient(
                 "SEEKING_STATUS" -> {
                     val status = protocolJson.decodeFromString<SeekingStatusDto>(text)
                     notifyIfCurrent(socket) { onSeekingStatus(status) }
+                }
+                "REACTION" -> {
+                    val reaction = protocolJson.decodeFromString<ReactionDto>(text)
+                    notifyIfCurrent(socket) { onReaction(reaction) }
                 }
             }
         } catch (_: Exception) {
