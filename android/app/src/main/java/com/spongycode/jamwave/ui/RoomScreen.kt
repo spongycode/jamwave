@@ -25,6 +25,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -109,6 +110,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -137,6 +139,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -1473,18 +1476,86 @@ private fun UpNextQueueList(
 ) {
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
     var displayQueue by remember { mutableStateOf(queue) }
     var draggingItemId by remember { mutableStateOf<String?>(null) }
     var draggingOffsetY by remember { mutableFloatStateOf(0f) }
     var dragInitialIndex by remember { mutableIntStateOf(-1) }
     var dragCurrentIndex by remember { mutableIntStateOf(-1) }
+    var autoScrollVelocity by remember { mutableFloatStateOf(0f) }
 
     val latestOnMove by rememberUpdatedState(onMove)
     val latestHaptic by rememberUpdatedState(haptic)
 
+    fun trySwapDraggedItem() {
+        val activeId = draggingItemId ?: return
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val currentInfo = visible.firstOrNull { it.key == activeId } ?: return
+        val currentCenter = currentInfo.offset + draggingOffsetY + currentInfo.size / 2f
+
+        val nextInfo = if (dragCurrentIndex + 1 in displayQueue.indices) {
+            visible.firstOrNull { it.index == dragCurrentIndex + 1 }
+        } else {
+            null
+        }
+        val prevInfo = if (dragCurrentIndex - 1 in displayQueue.indices) {
+            visible.firstOrNull { it.index == dragCurrentIndex - 1 }
+        } else {
+            null
+        }
+
+        if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
+            val mutable = displayQueue.toMutableList()
+            val item = mutable.removeAt(dragCurrentIndex)
+            mutable.add(dragCurrentIndex + 1, item)
+            displayQueue = mutable
+            draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
+            dragCurrentIndex++
+            latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        } else if (prevInfo != null && currentCenter < prevInfo.offset + prevInfo.size / 2f) {
+            val mutable = displayQueue.toMutableList()
+            val item = mutable.removeAt(dragCurrentIndex)
+            mutable.add(dragCurrentIndex - 1, item)
+            displayQueue = mutable
+            draggingOffsetY += (currentInfo.offset - prevInfo.offset)
+            dragCurrentIndex--
+            latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
     LaunchedEffect(queue, draggingItemId) {
         if (draggingItemId == null) {
             displayQueue = queue
+        }
+    }
+
+    LaunchedEffect(draggingItemId) {
+        if (draggingItemId == null) return@LaunchedEffect
+        var lastFrameNs = 0L
+        while (draggingItemId != null) {
+            val delta = withFrameNanos { frameNs ->
+                if (lastFrameNs == 0L) lastFrameNs = frameNs
+                val dt = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastFrameNs = frameNs
+                autoScrollVelocity * dt
+            }
+            if (delta != 0f) {
+                if (delta > 0f) {
+                    val layout = listState.layoutInfo
+                    val lastQueueInfo = layout.visibleItemsInfo.firstOrNull { it.index == displayQueue.lastIndex }
+                    val atQueueEnd = lastQueueInfo != null &&
+                        (lastQueueInfo.offset + lastQueueInfo.size) <= layout.viewportEndOffset
+                    if (atQueueEnd) {
+                        autoScrollVelocity = 0f
+                        continue
+                    }
+                }
+                val consumed = listState.scrollBy(delta)
+                if (consumed != 0f) {
+                    draggingOffsetY += consumed
+                    trySwapDraggedItem()
+                }
+            }
         }
     }
 
@@ -1592,46 +1663,40 @@ private fun UpNextQueueList(
                         onDrag = { change, dragAmount ->
                             val activeId = draggingItemId ?: return@detectDragGesturesAfterLongPress
                             change.consume()
-                            draggingOffsetY += dragAmount.y
-
-                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val layout = listState.layoutInfo
+                            val visible = layout.visibleItemsInfo
                             val currentInfo = visible.firstOrNull { it.key == activeId }
                                 ?: return@detectDragGesturesAfterLongPress
-                            val currentCenter = currentInfo.offset + draggingOffsetY + currentInfo.size / 2f
+                            val halfSize = currentInfo.size / 2f
+                            val minCenter = (layout.viewportStartOffset + halfSize * 0.5f)
+                            val maxCenter = (layout.viewportEndOffset - halfSize * 0.5f)
+                            val rawCenter = currentInfo.offset + draggingOffsetY + dragAmount.y + halfSize
+                            val clampedCenter = rawCenter.coerceIn(minCenter, maxCenter.coerceAtLeast(minCenter))
+                            draggingOffsetY = clampedCenter - currentInfo.offset - halfSize
 
-                            val nextInfo = if (dragCurrentIndex + 1 in displayQueue.indices) {
-                                visible.firstOrNull { it.index == dragCurrentIndex + 1 }
-                            } else {
-                                null
+                            val edgePx = with(density) { 56.dp.toPx() }
+                            val maxSpeedPxPerSec = with(density) { 720.dp.toPx() }
+                            val topDist = clampedCenter - layout.viewportStartOffset
+                            val bottomDist = layout.viewportEndOffset - clampedCenter
+                            val lastQueueInfo = visible.firstOrNull { it.index == displayQueue.lastIndex }
+                            val canScrollQueueDown = listState.canScrollForward && (
+                                lastQueueInfo == null ||
+                                    (lastQueueInfo.offset + lastQueueInfo.size) > layout.viewportEndOffset
+                                )
+                            autoScrollVelocity = when {
+                                topDist < edgePx && listState.canScrollBackward ->
+                                    -((edgePx - topDist) / edgePx).coerceIn(0f, 1f) * maxSpeedPxPerSec
+                                bottomDist < edgePx && canScrollQueueDown ->
+                                    ((edgePx - bottomDist) / edgePx).coerceIn(0f, 1f) * maxSpeedPxPerSec
+                                else -> 0f
                             }
-                            val prevInfo = if (dragCurrentIndex - 1 in displayQueue.indices) {
-                                visible.firstOrNull { it.index == dragCurrentIndex - 1 }
-                            } else {
-                                null
-                            }
-
-                            if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
-                                val mutable = displayQueue.toMutableList()
-                                val item = mutable.removeAt(dragCurrentIndex)
-                                mutable.add(dragCurrentIndex + 1, item)
-                                displayQueue = mutable
-                                draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
-                                dragCurrentIndex++
-                                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            } else if (prevInfo != null && currentCenter < prevInfo.offset + prevInfo.size / 2f) {
-                                val mutable = displayQueue.toMutableList()
-                                val item = mutable.removeAt(dragCurrentIndex)
-                                mutable.add(dragCurrentIndex - 1, item)
-                                displayQueue = mutable
-                                draggingOffsetY += (currentInfo.offset - prevInfo.offset)
-                                dragCurrentIndex--
-                                latestHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
+                            trySwapDraggedItem()
                         },
                         onDragEnd = {
                             val id = draggingItemId
                             val fromIdx = dragInitialIndex
                             val toIdx = dragCurrentIndex
+                            autoScrollVelocity = 0f
                             draggingItemId = null
                             draggingOffsetY = 0f
                             dragInitialIndex = -1
@@ -1641,6 +1706,7 @@ private fun UpNextQueueList(
                             }
                         },
                         onDragCancel = {
+                            autoScrollVelocity = 0f
                             draggingItemId = null
                             draggingOffsetY = 0f
                             dragInitialIndex = -1

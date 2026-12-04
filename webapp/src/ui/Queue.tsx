@@ -1,4 +1,4 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import * as s from '../store';
 import type { Track } from '../lib/protocol';
@@ -62,7 +62,7 @@ function SwipeLeft({ onDelete, disabled, children }: { onDelete: () => void; dis
   );
 }
 
-interface DragState { id: string; startY: number; dy: number; from: number; order: Track[]; rowH: number }
+interface DragState { id: string; startY: number; clientY: number; dy: number; from: number; order: Track[]; rowH: number }
 
 export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const r = s.room.value;
@@ -85,13 +85,74 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const countLabel = n > 1 ? `${n} tracks${compact ? '' : ' • swipe left to delete'}` : n === 1 ? `1 track${compact ? '' : ' • swipe left to delete'}` : '0 tracks';
   const showSugg = (n > 0 && sugg.length > 0) || loadingSugg || auto;
 
+  const syncDrag = (st: DragState, clientY: number): DragState => {
+    let dy = clientY - st.startY;
+    let startY = st.startY;
+    let order = st.order;
+    const idx = order.findIndex((x) => x.queueItemId === st.id);
+    // Swap with a neighbour once the dragged row's centre passes theirs.
+    if (dy > st.rowH / 2 && idx < order.length - 1) {
+      order = [...order]; [order[idx], order[idx + 1]] = [order[idx + 1], order[idx]];
+      dy -= st.rowH; startY += st.rowH; vibrate(5);
+    } else if (dy < -st.rowH / 2 && idx > 0) {
+      order = [...order]; [order[idx], order[idx - 1]] = [order[idx - 1], order[idx]];
+      dy += st.rowH; startY -= st.rowH; vibrate(5);
+    }
+    return { ...st, startY, clientY, dy, order };
+  };
+
+  const isDraggingActive = !!drag;
+  useEffect(() => {
+    if (!isDraggingActive) return;
+    let raf = 0;
+    const findScroller = (): HTMLElement => {
+      let el: HTMLElement | null = listRef.current;
+      while (el && el !== document.documentElement) {
+        const oy = getComputedStyle(el).overflowY;
+        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2) return el;
+        el = el.parentElement;
+      }
+      return (document.scrollingElement as HTMLElement) || document.documentElement;
+    };
+    const step = () => {
+      const st = dragRef.current;
+      if (!st) return;
+      const scroller = findScroller();
+      const isDoc = scroller === document.documentElement || scroller === document.body;
+      const rect = isDoc ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+      const edge = 56;
+      const y = st.clientY;
+      let speed = 0;
+      if (y < rect.top + edge) {
+        speed = -((rect.top + edge - y) / edge) * 14;
+      } else if (y > rect.bottom - edge) {
+        const lastRow = listRef.current?.children[st.order.length - 1] as HTMLElement | undefined;
+        const canScrollQueueDown = !lastRow || lastRow.getBoundingClientRect().bottom > rect.bottom;
+        if (canScrollQueueDown) speed = ((y - (rect.bottom - edge)) / edge) * 14;
+      }
+      if (speed !== 0) {
+        const before = scroller.scrollTop;
+        scroller.scrollTop = before + speed;
+        const scrolled = scroller.scrollTop - before;
+        if (scrolled !== 0) {
+          const next = syncDrag({ ...st, startY: st.startY - scrolled }, y);
+          dragRef.current = next;
+          setDrag(next);
+        }
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [isDraggingActive]);
+
   const startDrag = (e: PointerEvent, t: Track, index: number) => {
     if (n < 2) return;
     e.preventDefault();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const row = (e.currentTarget as HTMLElement).closest('.swipe') as HTMLElement;
     const gap = 8;
-    const st = { id: t.queueItemId, startY: e.clientY, dy: 0, from: index, order: [...queue], rowH: row.offsetHeight + gap };
+    const st = { id: t.queueItemId, startY: e.clientY, clientY: e.clientY, dy: 0, from: index, order: [...queue], rowH: row.offsetHeight + gap };
     dragRef.current = st;
     setDrag(st);
     vibrate(15);
@@ -99,18 +160,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const moveDrag = (e: PointerEvent) => {
     const st = dragRef.current;
     if (!st) return;
-    let dy = e.clientY - st.startY;
-    let order = st.order;
-    const idx = order.findIndex((x) => x.queueItemId === st.id);
-    // Swap with a neighbour once the dragged row's centre passes theirs.
-    if (dy > st.rowH / 2 && idx < order.length - 1) {
-      order = [...order]; [order[idx], order[idx + 1]] = [order[idx + 1], order[idx]];
-      dy -= st.rowH; st.startY += st.rowH; vibrate(5);
-    } else if (dy < -st.rowH / 2 && idx > 0) {
-      order = [...order]; [order[idx], order[idx - 1]] = [order[idx - 1], order[idx]];
-      dy += st.rowH; st.startY -= st.rowH; vibrate(5);
-    }
-    const next = { ...st, dy, order };
+    const next = syncDrag(st, e.clientY);
     dragRef.current = next;
     setDrag(next);
   };
