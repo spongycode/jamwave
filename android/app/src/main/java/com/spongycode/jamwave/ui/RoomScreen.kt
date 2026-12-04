@@ -1455,6 +1455,7 @@ private fun MinimalScrubber(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun UpNextQueueList(
     queue: List<TrackDto>,
@@ -1493,16 +1494,10 @@ private fun UpNextQueueList(
         val currentInfo = visible.firstOrNull { it.key == activeId } ?: return
         val currentCenter = currentInfo.offset + draggingOffsetY + currentInfo.size / 2f
 
-        val nextInfo = if (dragCurrentIndex + 1 in displayQueue.indices) {
-            visible.firstOrNull { it.index == dragCurrentIndex + 1 }
-        } else {
-            null
-        }
-        val prevInfo = if (dragCurrentIndex - 1 in displayQueue.indices) {
-            visible.firstOrNull { it.index == dragCurrentIndex - 1 }
-        } else {
-            null
-        }
+        val nextKey = displayQueue.getOrNull(dragCurrentIndex + 1)?.queueItemId
+        val prevKey = displayQueue.getOrNull(dragCurrentIndex - 1)?.queueItemId
+        val nextInfo = if (nextKey != null) visible.firstOrNull { it.key == nextKey } else null
+        val prevInfo = if (prevKey != null) visible.firstOrNull { it.key == prevKey } else null
 
         if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
             val mutable = displayQueue.toMutableList()
@@ -1542,7 +1537,12 @@ private fun UpNextQueueList(
             if (delta != 0f) {
                 if (delta > 0f) {
                     val layout = listState.layoutInfo
-                    val lastQueueInfo = layout.visibleItemsInfo.firstOrNull { it.index == displayQueue.lastIndex }
+                    val lastQueueKey = displayQueue.lastOrNull()?.queueItemId
+                    val lastQueueInfo = if (lastQueueKey != null) {
+                        layout.visibleItemsInfo.firstOrNull { it.key == lastQueueKey }
+                    } else {
+                        null
+                    }
                     val atQueueEnd = lastQueueInfo != null &&
                         (lastQueueInfo.offset + lastQueueInfo.size) <= layout.viewportEndOffset
                     if (atQueueEnd) {
@@ -1559,9 +1559,10 @@ private fun UpNextQueueList(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    @Composable
+    fun UpNextHeaderRow(modifier: Modifier = Modifier) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1614,8 +1615,11 @@ private fun UpNextQueueList(
                 }
             }
         }
+    }
 
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (displayQueue.isEmpty() && suggestions.isEmpty()) {
+            UpNextHeaderRow()
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1652,11 +1656,12 @@ private fun UpNextQueueList(
                             val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull {
                                 startOffset.y >= it.offset && startOffset.y <= it.offset + it.size
                             } ?: return@detectDragGesturesAfterLongPress
-                            if (hit.index !in displayQueue.indices) return@detectDragGesturesAfterLongPress
                             val hitId = hit.key as? String ?: return@detectDragGesturesAfterLongPress
+                            val queueIdx = displayQueue.indexOfFirst { it.queueItemId == hitId }
+                            if (queueIdx == -1) return@detectDragGesturesAfterLongPress
                             draggingItemId = hitId
-                            dragInitialIndex = hit.index
-                            dragCurrentIndex = hit.index
+                            dragInitialIndex = queueIdx
+                            dragCurrentIndex = queueIdx
                             draggingOffsetY = 0f
                             latestHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         },
@@ -1678,7 +1683,12 @@ private fun UpNextQueueList(
                             val maxSpeedPxPerSec = with(density) { 720.dp.toPx() }
                             val topDist = clampedCenter - layout.viewportStartOffset
                             val bottomDist = layout.viewportEndOffset - clampedCenter
-                            val lastQueueInfo = visible.firstOrNull { it.index == displayQueue.lastIndex }
+                            val lastQueueKey = displayQueue.lastOrNull()?.queueItemId
+                            val lastQueueInfo = if (lastQueueKey != null) {
+                                visible.firstOrNull { it.key == lastQueueKey }
+                            } else {
+                                null
+                            }
                             val canScrollQueueDown = listState.canScrollForward && (
                                 lastQueueInfo == null ||
                                     (lastQueueInfo.offset + lastQueueInfo.size) > layout.viewportEndOffset
@@ -1718,6 +1728,13 @@ private fun UpNextQueueList(
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            stickyHeader(key = "up_next_header") {
+                UpNextHeaderRow(
+                    modifier = Modifier
+                        .background(BgDark)
+                        .padding(bottom = 4.dp),
+                )
+            }
             itemsIndexed(displayQueue, key = { _, item -> item.queueItemId }) { _, track ->
                 val isCurrent = track.queueItemId == activeQueueItemId
                 val isDraggingThis = track.queueItemId == draggingItemId
@@ -1811,11 +1828,12 @@ private fun UpNextQueueList(
             if (displayQueue.isNotEmpty() &&
                 (suggestions.isNotEmpty() || isLoadingSuggestions || autoplayEnabled)
             ) {
-                item(key = "suggestions_header") {
+                stickyHeader(key = "suggestions_header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp, bottom = 2.dp),
+                            .background(BgDark)
+                            .padding(top = 10.dp, bottom = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

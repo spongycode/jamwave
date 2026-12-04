@@ -76,6 +76,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const hasSaved = s.savedPlaylists.value.length > 0;
   const dragRef = useRef<DragState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const upNextRef = useRef<HTMLDivElement>(null);
 
   // While dragging, render the local order; server updates apply again on drop.
   const display = drag ? drag.order : queue;
@@ -126,7 +127,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
       if (y < rect.top + edge) {
         speed = -((rect.top + edge - y) / edge) * 14;
       } else if (y > rect.bottom - edge) {
-        const lastRow = listRef.current?.children[st.order.length - 1] as HTMLElement | undefined;
+        const lastRow = upNextRef.current?.lastElementChild as HTMLElement | undefined;
         const canScrollQueueDown = !lastRow || lastRow.getBoundingClientRect().bottom > rect.bottom;
         if (canScrollQueueDown) speed = ((y - (rect.bottom - edge)) / edge) * 14;
       }
@@ -173,26 +174,34 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
     if (to !== st.from) s.moveTrack(st.id, to);
   };
 
+  const queueHead = (
+    <div class="queue-head">
+      <h2 class="t-title-m" style={{ margin: 0 }}>Up Next</h2>
+      <span class="queue-head-right">
+        <span class="t-label-s muted">{countLabel}</span>
+        {n > 0 && <button class="text-btn press queue-save" onClick={() => setSavingQueue(true)} aria-label="Save queue as playlist"><Icon name="playlistAdd" />Save</button>}
+        {hasSaved && <button class="text-btn press queue-save" onClick={onOpenSaved} aria-label="My playlists"><Icon name="library" />My playlists</button>}
+      </span>
+    </div>
+  );
+
   return (
     <section class="queue" aria-label="Up Next">
-      <div class="queue-head">
-        <h2 class="t-title-m" style={{ margin: 0 }}>Up Next</h2>
-        <span class="queue-head-right">
-          <span class="t-label-s muted">{countLabel}</span>
-          {n > 0 && <button class="text-btn press queue-save" onClick={() => setSavingQueue(true)} aria-label="Save queue as playlist"><Icon name="playlistAdd" />Save</button>}
-          {hasSaved && <button class="text-btn press queue-save" onClick={onOpenSaved} aria-label="My playlists"><Icon name="library" />My playlists</button>}
-        </span>
-      </div>
       {n === 0 && sugg.length === 0 && !loadingSugg ? (
-        <div class="empty t-body-s">
-          Tap Search above to add your first song
-          {hasSaved && (
-            <button class="btn-secondary press empty-cta" onClick={onOpenSaved}><Icon name="library" />Load a saved playlist</button>
-          )}
-        </div>
+        <>
+          {queueHead}
+          <div class="empty t-body-s">
+            Tap Search above to add your first song
+            {hasSaved && (
+              <button class="btn-secondary press empty-cta" onClick={onOpenSaved}><Icon name="library" />Load a saved playlist</button>
+            )}
+          </div>
+        </>
       ) : (
         <div class="queue-list" ref={listRef}>
-          {display.map((t, i) => {
+          <div class="queue-section" ref={upNextRef}>
+            {queueHead}
+            {display.map((t, i) => {
             const isCurrent = t.queueItemId === currentId;
             const isDragging = drag?.id === t.queueItemId;
             return (
@@ -235,9 +244,10 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
               </div>
             );
           })}
+          </div>
 
           {showSugg && (
-            <>
+            <div class="queue-section">
               <div class="sugg-head">
                 <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                   <div class="t-title-s">Suggested</div>
@@ -274,7 +284,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                   </div>
                 </SwipeLeft>
               ))}
-            </>
+            </div>
           )}
         </div>
       )}
