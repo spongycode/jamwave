@@ -72,16 +72,21 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -91,6 +96,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,6 +115,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -179,6 +186,7 @@ fun RoomScreen(
     var shareDialogOpen by remember { mutableStateOf(false) }
     var saveQueueDialogOpen by remember { mutableStateOf(false) }
     var themeDialogOpen by remember { mutableStateOf(false) }
+    var listenersSheetOpen by remember { mutableStateOf(false) }
     var lyricsVisible by remember { mutableStateOf(true) }
     var lyricsFullscreen by remember { mutableStateOf(false) }
     var searchInput by remember { mutableStateOf(uiState.searchQuery) }
@@ -188,6 +196,7 @@ fun RoomScreen(
         shareDialogOpen = false
         renameDialogOpen = false
         saveQueueDialogOpen = false
+        listenersSheetOpen = false
         searchExpanded = false
         lyricsFullscreen = false
     }
@@ -265,7 +274,7 @@ fun RoomScreen(
             RoomTopBar(
                 uiState = uiState,
                 onShareClick = { shareDialogOpen = true },
-                onRenameClick = { renameDialogOpen = true },
+                onListenersClick = { listenersSheetOpen = true },
                 onThemeClick = { themeDialogOpen = true },
                 onLeave = onLeave,
             )
@@ -484,6 +493,20 @@ fun RoomScreen(
             )
         }
 
+        if (listenersSheetOpen) {
+            ListenersBottomSheet(
+                members = uiState.roomState?.members.orEmpty(),
+                selfClientId = JamWaveCoordinator.clientId,
+                displayName = uiState.displayName,
+                activeQueueItemId = currentTrack?.queueItemId,
+                onRenameClick = {
+                    listenersSheetOpen = false
+                    renameDialogOpen = true
+                },
+                onDismiss = { listenersSheetOpen = false },
+            )
+        }
+
         if (themeDialogOpen) {
             ThemePickerDialog(
                 themePreference = uiState.themePreference,
@@ -550,10 +573,10 @@ private fun SearchLauncherPill(
     Surface(
         color = CardDark,
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, BorderSubtle),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick),
     ) {
         Row(
@@ -882,10 +905,11 @@ private fun SearchTabChip(
 private fun RoomTopBar(
     uiState: JamWaveUiState,
     onShareClick: () -> Unit,
-    onRenameClick: () -> Unit,
+    onListenersClick: () -> Unit,
     onThemeClick: () -> Unit,
     onLeave: () -> Unit,
 ) {
+    val memberCount = (uiState.roomState?.members?.size ?: 0).coerceAtLeast(1)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -898,19 +922,18 @@ private fun RoomTopBar(
             Surface(
                 color = CardDark,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, BorderSubtle),
                 modifier = Modifier.clip(CircleShape).clickable(onClick = onShareClick),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         text = uiState.roomCode,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp,
+                        letterSpacing = 1.1.sp,
                         color = TextPrimary,
                     )
                     Icon(
@@ -925,9 +948,8 @@ private fun RoomTopBar(
             val isPublic = uiState.roomState?.isPublic == true
             if (uiState.isRoomHost || isPublic) {
                 Surface(
-                    color = if (isPublic) AccentViolet.copy(alpha = 0.22f) else CardDark,
+                    color = if (isPublic) AccentViolet.copy(alpha = 0.18f) else CardDark,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, if (isPublic) AccentViolet.copy(alpha = 0.5f) else BorderSubtle),
                     modifier = if (uiState.isRoomHost) {
                         Modifier
                             .clip(CircleShape)
@@ -937,9 +959,9 @@ private fun RoomTopBar(
                     },
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
                             imageVector = if (isPublic) Icons.Rounded.Public else Icons.Rounded.Lock,
@@ -960,27 +982,22 @@ private fun RoomTopBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            val (dotColor, statusText) = when {
-                uiState.connectionState == ConnectionState.CONNECTING ->
-                    WarnAmber to uiState.displayName.ifBlank { "Connecting" }
-                uiState.connectionState == ConnectionState.DISCONNECTED ->
-                    DangerRose to uiState.displayName.ifBlank { "Offline" }
-                uiState.clockSynced ->
-                    SyncMint to uiState.displayName
-                else ->
-                    WarnAmber to uiState.displayName
+            val dotColor = when {
+                uiState.connectionState == ConnectionState.CONNECTING -> WarnAmber
+                uiState.connectionState == ConnectionState.DISCONNECTED -> DangerRose
+                uiState.clockSynced -> SyncMint
+                else -> WarnAmber
             }
 
             Surface(
                 color = CardDark,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onRenameClick),
+                modifier = Modifier.clip(CircleShape).clickable(onClick = onListenersClick),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -990,43 +1007,34 @@ private fun RoomTopBar(
                             .clip(CircleShape)
                             .background(dotColor),
                     )
+                    Icon(
+                        imageVector = Icons.Rounded.Group,
+                        contentDescription = "Listeners",
+                        tint = TextMuted,
+                        modifier = Modifier.size(15.dp),
+                    )
                     Text(
-                        text = statusText,
+                        text = memberCount.toString(),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
                         color = TextPrimary,
                     )
                 }
             }
 
-            Surface(
-                color = CardDark,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onThemeClick),
-            ) {
+            IconButton(onClick = onThemeClick) {
                 Icon(
                     imageVector = Icons.Rounded.Palette,
                     contentDescription = "Appearance and theme",
                     tint = TextMuted,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .size(16.dp),
                 )
             }
 
-            Surface(
-                color = CardDark,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, BorderSubtle),
-                modifier = Modifier.clip(CircleShape).clickable(onClick = onLeave),
-            ) {
+            IconButton(onClick = onLeave) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ExitToApp,
                     contentDescription = "Leave room",
                     tint = TextMuted,
-                    modifier = Modifier
-                        .padding(8.dp)
-                        .size(16.dp),
                 )
             }
         }
@@ -1042,54 +1050,23 @@ private fun ListenersStrip(
     transientErrorOrNotice: String?,
     isError: Boolean,
 ) {
-    val otherMembers = remember(members, selfClientId) {
-        members.filter { it.clientId != selfClientId }
+    val otherCount = remember(members, selfClientId) {
+        members.count { it.clientId != selfClientId }
     }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (otherMembers.isNotEmpty()) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(otherMembers, key = { it.clientId }) { member ->
-                    val ready = activeQueueItemId == null || member.readyForItemId == activeQueueItemId
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(CardDark.copy(alpha = 0.7f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(if (ready) SyncMint else WarnAmber),
-                        )
-                        Text(
-                            text = member.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary,
-                        )
-                    }
-                }
-            }
-        } else {
-            Text(
-                text = "Only you here • share $roomCode",
-                style = MaterialTheme.typography.labelSmall,
-                color = TextMuted,
-            )
-        }
-
-        if (transientErrorOrNotice != null) {
-            Text(
-                text = transientErrorOrNotice,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isError) DangerRose else TextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    val message = when {
+        transientErrorOrNotice != null -> transientErrorOrNotice
+        otherCount == 0 -> "Only you here • tap $roomCode to invite"
+        else -> null
+    }
+    if (message != null) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (transientErrorOrNotice != null && isError) DangerRose else TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
     }
 }
 
@@ -1118,51 +1095,66 @@ private fun PlayerStage(
         (displayedPosMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
     }
 
-    val ambientAlpha by animateFloatAsState(
-        targetValue = if (track != null) 0.18f else 0f,
-        animationSpec = tween(durationMillis = 450),
-        label = "playerAmbientGlow",
-    )
-
     Surface(
-        color = CardDark.copy(alpha = 0.94f),
+        color = CardDark,
         shape = RoundedCornerShape(24.dp),
-        border = BorderStroke(
-            1.dp,
-            if (track != null) AccentViolet.copy(alpha = 0.28f) else BorderSubtle,
-        ),
+        tonalElevation = 1.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (ambientAlpha > 0.01f) {
+            if (track != null) {
+                AsyncImage(
+                    model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = 0.36f
+                            scaleX = 1.15f
+                            scaleY = 1.15f
+                        }
+                        .blur(44.dp),
+                )
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    AccentViolet.copy(alpha = ambientAlpha),
-                                    SyncMint.copy(alpha = ambientAlpha * 0.28f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                        ),
+                        .background(CardDark.copy(alpha = 0.72f)),
                 )
             }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                VinylArtworkDisc(
-                    track = track,
-                    isSpinning = track != null && room.status == "PLAYING" && !uiState.isBufferingAudio,
-                )
+                Surface(
+                    color = CardElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    if (track != null) {
+                        AsyncImage(
+                            model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.MusicNote,
+                                contentDescription = null,
+                                tint = TextMuted,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier.weight(1f),
@@ -1204,12 +1196,8 @@ private fun PlayerStage(
 
                 if (track != null) {
                     Surface(
-                        color = if (lyricsVisible) AccentViolet.copy(alpha = 0.22f) else CardElevated,
+                        color = if (lyricsVisible) AccentViolet.copy(alpha = 0.2f) else CardElevated,
                         shape = CircleShape,
-                        border = BorderStroke(
-                            1.dp,
-                            if (lyricsVisible) AccentViolet else BorderSubtle,
-                        ),
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
@@ -1273,7 +1261,6 @@ private fun PlayerStage(
                 Surface(
                     color = CardElevated,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, BorderSubtle),
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
@@ -1351,7 +1338,6 @@ private fun PlayerStage(
                 Surface(
                     color = CardElevated,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, BorderSubtle),
                     modifier = Modifier
                         .size(38.dp)
                         .clip(CircleShape)
@@ -1695,11 +1681,11 @@ private fun UpNextQueueList(
                 ) {
                     Surface(
                         color = if (isCurrent || isDraggingThis) CardElevated else CardDark,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         border = when {
                             isDraggingThis -> BorderStroke(1.dp, AccentViolet)
                             isCurrent -> BorderStroke(1.dp, AccentViolet.copy(alpha = 0.45f))
-                            else -> BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.55f))
+                            else -> null
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1956,9 +1942,8 @@ private fun SuggestedTrackRow(
     onPlay: () -> Unit,
 ) {
     Surface(
-        color = CardDark.copy(alpha = 0.68f),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, BorderSubtle.copy(alpha = 0.42f)),
+        color = CardDark.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay),
@@ -2799,6 +2784,133 @@ private fun formatDuration(ms: Long): String {
     return String.format(Locale.US, "%d:%02d", min, sec)
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ListenersBottomSheet(
+    members: List<MemberDto>,
+    selfClientId: String,
+    displayName: String,
+    activeQueueItemId: String?,
+    onRenameClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val others = remember(members, selfClientId) { members.filter { it.clientId != selfClientId } }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardDark,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "Listeners (${members.size.coerceAtLeast(1)})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+            )
+
+            Surface(
+                color = CardElevated,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(SyncMint),
+                        )
+                        Column {
+                            Text(
+                                text = displayName.ifBlank { "You" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = "You",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                            )
+                        }
+                    }
+                    TextButton(onClick = onRenameClick) {
+                        Text("Rename", color = AccentSoft)
+                    }
+                }
+            }
+
+            if (others.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    others.forEach { member ->
+                        val ready = activeQueueItemId == null || member.readyForItemId == activeQueueItemId
+                        Surface(
+                            color = CardElevated.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(if (ready) SyncMint else WarnAmber),
+                                    )
+                                    Text(
+                                        text = member.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary,
+                                    )
+                                }
+                                Text(
+                                    text = if (ready) "In sync" else "Buffering",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (ready) SyncMint else WarnAmber,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShareRoomDialog(
     roomCode: String,
@@ -2807,121 +2919,108 @@ private fun ShareRoomDialog(
     onCopyCode: () -> Unit,
     onShareLink: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = CardDark,
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, BorderSubtle),
-            modifier = Modifier.fillMaxWidth(),
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardDark,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            Text(
+                text = "Invite friends",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+            )
+
+            Surface(
+                color = CardElevated,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Invite friends",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        text = roomCode,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.5.sp,
+                        color = AccentSoft,
                     )
+                    Text(
+                        text = inviteUrl,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Button(
+                onClick = onShareLink,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AccentViolet,
+                    contentColor = OnAccent,
+                ),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = TextMuted,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(onClick = onDismiss),
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = OnAccent,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "Share link",
+                        color = OnAccent,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
+            }
 
-                Surface(
-                    color = CardElevated,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
-                    modifier = Modifier.fillMaxWidth(),
+            Surface(
+                color = CardElevated,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onCopyCode),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = roomCode,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.5.sp,
-                            color = AccentSoft,
-                        )
-                        Text(
-                            text = inviteUrl,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Button(
-                    onClick = onShareLink,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AccentViolet,
-                        contentColor = OnAccent,
-                    ),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = null,
-                            tint = OnAccent,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Share link",
-                            color = OnAccent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
-                Surface(
-                    color = CardElevated,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onCopyCode),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = null,
-                            tint = TextPrimary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "Copy code",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Copy code",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }

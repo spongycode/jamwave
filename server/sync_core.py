@@ -647,6 +647,8 @@ class RoomState:
             "isPlaying": self.status == "PLAYING",
             "trackTitle": track.title if track is not None else None,
             "trackArtist": track.artist if track is not None else None,
+            "videoId": track.video_id if track is not None else None,
+            "thumbnailUrl": track.thumbnail_url if track is not None else None,
         }
 
     def to_payload(self, now_ms: int | None = None) -> dict[str, Any]:

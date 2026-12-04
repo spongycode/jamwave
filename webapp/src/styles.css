@@ -513,8 +513,10 @@ img { display: block; }
 .lobby-refresh { display: inline-flex; align-items: center; gap: 5px; color: var(--accent-soft); padding: 4px 8px; border-radius: 999px; }
 .lobby-refresh:disabled { opacity: 0.55; }
 .lobby-list { display: flex; flex-direction: column; gap: 8px; }
-.lobby-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 14px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; text-align: left; transition: border-color 0.16s, background-color 0.16s; }
+.lobby-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; text-align: left; transition: border-color 0.16s, background-color 0.16s; }
 .lobby-row:hover { border-color: var(--accent-45); background: var(--card-2); }
+.lobby-thumb { width: 42px; height: 42px; border-radius: 10px; overflow: hidden; flex: none; background: var(--card-2); display: grid; place-items: center; color: var(--muted); font-size: 18px; }
+.lobby-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .lobby-row-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 .lobby-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .lobby-song { font-size: 14px; font-weight: 600; color: var(--text); min-width: 0; }

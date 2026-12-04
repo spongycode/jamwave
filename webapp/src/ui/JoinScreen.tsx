@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import * as s from '../store';
-import { DEFAULT_SERVER_URL, sameServer, serverHost } from '../lib/links';
+import { DEFAULT_SERVER_URL, safeThumbnailUrl, sameServer, serverHost } from '../lib/links';
 import { Icon } from './icons';
 import { ThemeDialog } from './common';
 
@@ -165,30 +165,38 @@ export function JoinScreen() {
                 </button>
               </div>
               <div class="lobby-list">
-                {myRooms.map((r) => (
-                  <button
-                    key={`my-${r.roomCode}`}
-                    class="lobby-row press"
-                    disabled={joining}
-                    onClick={() => s.joinRoom(r.roomCode)}
-                  >
-                    <div class="lobby-row-main">
-                      <div class="lobby-row-top">
-                        <span class="lobby-song ellipsis">
-                          {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
-                        </span>
+                {myRooms.map((r) => {
+                  const thumb = r.videoId ? safeThumbnailUrl(r.thumbnailUrl, r.videoId) : '';
+                  return (
+                    <button
+                      key={`my-${r.roomCode}`}
+                      class="lobby-row press"
+                      disabled={joining}
+                      onClick={() => s.joinRoom(r.roomCode)}
+                    >
+                      <div class="lobby-thumb">
+                        {thumb
+                          ? <img src={thumb} alt="" loading="lazy" />
+                          : <Icon name="note" />}
                       </div>
-                      <div class="t-label-s muted lobby-sub">
-                        <span class="lobby-code">{r.roomCode}</span>
-                        <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                      <div class="lobby-row-main">
+                        <div class="lobby-row-top">
+                          <span class="lobby-song ellipsis">
+                            {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                          </span>
+                        </div>
+                        <div class="t-label-s muted lobby-sub">
+                          <span class="lobby-code">{r.roomCode}</span>
+                          <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                        </div>
                       </div>
-                    </div>
-                    <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`} style={{ flex: 'none' }}>
-                      <Icon name={r.isPublic ? 'globe' : 'lock'} />
-                      {r.isPublic ? 'Public' : 'Private'}
-                    </span>
-                  </button>
-                ))}
+                      <span class={`lobby-tag t-label-s ${r.isPublic ? 'pub' : ''}`} style={{ flex: 'none' }}>
+                        <Icon name={r.isPublic ? 'globe' : 'lock'} />
+                        {r.isPublic ? 'Public' : 'Private'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -210,27 +218,35 @@ export function JoinScreen() {
             </div>
             {publicRooms.length > 0 ? (
               <div class="lobby-list">
-                {publicRooms.map((r) => (
-                  <button
-                    key={`pub-${r.roomCode}`}
-                    class="lobby-row press"
-                    disabled={joining}
-                    onClick={() => s.joinRoom(r.roomCode)}
-                  >
-                    <div class="lobby-row-main">
-                      <div class="lobby-row-top">
-                        {r.isPlaying && <span class="dot" style={{ background: 'var(--mint)', flex: 'none' }} />}
-                        <span class="lobby-song ellipsis">
-                          {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
-                        </span>
+                {publicRooms.map((r) => {
+                  const thumb = r.videoId ? safeThumbnailUrl(r.thumbnailUrl, r.videoId) : '';
+                  return (
+                    <button
+                      key={`pub-${r.roomCode}`}
+                      class="lobby-row press"
+                      disabled={joining}
+                      onClick={() => s.joinRoom(r.roomCode)}
+                    >
+                      <div class="lobby-thumb">
+                        {thumb
+                          ? <img src={thumb} alt="" loading="lazy" />
+                          : <Icon name="note" />}
                       </div>
-                      <div class="t-label-s muted lobby-sub">
-                        <span class="lobby-code">{r.roomCode}</span>
-                        <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                      <div class="lobby-row-main">
+                        <div class="lobby-row-top">
+                          {r.isPlaying && <span class="dot" style={{ background: 'var(--mint)', flex: 'none' }} />}
+                          <span class="lobby-song ellipsis">
+                            {r.trackTitle ? `${r.trackTitle}${r.trackArtist ? ` · ${r.trackArtist}` : ''}` : 'Nothing playing'}
+                          </span>
+                        </div>
+                        <div class="t-label-s muted lobby-sub">
+                          <span class="lobby-code">{r.roomCode}</span>
+                          <span>· {r.memberCount} {r.memberCount === 1 ? 'listener' : 'listeners'}</span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <div class="lobby-empty t-body-s muted">

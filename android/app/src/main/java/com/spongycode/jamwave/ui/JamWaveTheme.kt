@@ -18,14 +18,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -42,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 
 enum class ThemePreference(val label: String) {
     SYSTEM("Auto"),
@@ -269,36 +271,14 @@ fun JamWaveTheme(
     }
 }
 
-/** Shared radial aura backdrop adapting cleanly to the active Light/Dark palette. */
+/** Clean native Material 3 background surface adapting to the active Light/Dark palette. */
 @Composable
 fun AtmosphericOledBackdrop(modifier: Modifier = Modifier) {
-    val bg = BgDark
-    val glow1 = GlowViolet
-    val glow2 = GlowMint
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(color = bg)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow1, Color.Transparent),
-                center = Offset(size.width * 0.35f, size.height * 0.04f),
-                radius = size.maxDimension * 0.55f,
-            ),
-            radius = size.maxDimension * 0.55f,
-            center = Offset(size.width * 0.35f, size.height * 0.04f),
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow2, Color.Transparent),
-                center = Offset(size.width * 0.88f, size.height * 0.14f),
-                radius = size.maxDimension * 0.36f,
-            ),
-            radius = size.maxDimension * 0.36f,
-            center = Offset(size.width * 0.88f, size.height * 0.14f),
-        )
-    }
+    Box(modifier = modifier.fillMaxSize().background(BgDark))
 }
 
-/** Appearance picker dialog: Auto/Light/Dark + 6 color themes, usable from Join or Room. */
+/** Native Material 3 bottom sheet for selecting Auto/Light/Dark + 6 color themes. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ThemePickerDialog(
     themePreference: ThemePreference,
@@ -308,113 +288,113 @@ fun ThemePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val isDark = LocalJamWaveColors.current.isDark
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            color = CardDark,
-            shape = RoundedCornerShape(22.dp),
-            border = BorderStroke(1.dp, BorderSubtle),
-            modifier = Modifier.fillMaxWidth(),
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = CardDark,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+            Text(
+                text = "Appearance",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary,
+            )
+
+            // Auto / Light / Dark tonal segmented control
+            Surface(
+                color = CardElevated,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = "Appearance",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = TextMuted,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onDismiss),
-                    )
-                }
-
-                // Auto / Light / Dark segmented row
-                Surface(
-                    color = CardElevated,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ThemePreference.entries.forEach { pref ->
-                            val selected = pref == themePreference
-                            Surface(
-                                color = if (selected) CardDark else Color.Transparent,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onSelectPreference(pref) },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = pref.label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) TextPrimary else TextMuted,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
+                    ThemePreference.entries.forEach { pref ->
+                        val selected = pref == themePreference
+                        Surface(
+                            color = if (selected) CardDark else Color.Transparent,
+                            shape = RoundedCornerShape(10.dp),
+                            tonalElevation = if (selected) 2.dp else 0.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectPreference(pref) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = pref.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) TextPrimary else TextMuted,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                // 2-column grid of color themes
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemeStyle.entries.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            pair.forEach { style ->
-                                val selected = style == themeStyle
-                                val swatch = if (isDark) style.dark.accent else style.light.accent
-                                Surface(
-                                    color = if (selected) AccentViolet.copy(alpha = 0.12f) else CardElevated,
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, if (selected) AccentViolet else BorderSubtle),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 46.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .clickable { onSelectStyle(style) },
+            // 2-column grid of color themes
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ThemeStyle.entries.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        pair.forEach { style ->
+                            val selected = style == themeStyle
+                            val swatch = if (isDark) style.dark.accent else style.light.accent
+                            Surface(
+                                color = if (selected) AccentViolet.copy(alpha = 0.14f) else CardElevated,
+                                shape = RoundedCornerShape(16.dp),
+                                border = if (selected) BorderStroke(1.5.dp, AccentViolet) else null,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 50.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onSelectStyle(style) },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(18.dp)
+                                                .size(20.dp)
                                                 .clip(CircleShape)
-                                                .background(swatch)
-                                                .border(1.dp, BorderSubtle, CircleShape),
+                                                .background(swatch),
                                         )
                                         Text(
                                             text = style.label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             color = TextPrimary,
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Selected",
+                                            tint = AccentViolet,
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                 }

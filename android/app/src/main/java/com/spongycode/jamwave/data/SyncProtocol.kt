@@ -209,6 +209,8 @@ data class RoomSummaryDto(
     val isPlaying: Boolean = false,
     val trackTitle: String? = null,
     val trackArtist: String? = null,
+    val videoId: String? = null,
+    val thumbnailUrl: String? = null,
 )
 
 @Serializable

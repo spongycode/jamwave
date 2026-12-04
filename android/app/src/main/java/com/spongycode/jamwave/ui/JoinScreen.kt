@@ -31,7 +31,9 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +74,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.spongycode.jamwave.BuildConfig
 import com.spongycode.jamwave.R
 import com.spongycode.jamwave.data.AppVersionInfo
 import com.spongycode.jamwave.data.DeepLinkInvite
 import com.spongycode.jamwave.data.RoomSummaryDto
+import com.spongycode.jamwave.data.Thumbnails
 import com.spongycode.jamwave.playback.AppUpdateUiState
 
 @Composable
@@ -197,39 +202,23 @@ fun JoinScreen(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Surface(
-                        color = CardDark,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, BorderSubtle),
-                        modifier = Modifier.clip(CircleShape).clickable { showThemePicker = true },
-                    ) {
+                    IconButton(onClick = { showThemePicker = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Palette,
                             contentDescription = "Appearance and theme",
                             tint = TextMuted,
-                            modifier = Modifier
-                                .padding(10.dp)
-                                .size(16.dp),
                         )
                     }
 
                     if (savedName.isNotBlank() && !editingName) {
-                        Surface(
-                            color = CardDark,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, BorderSubtle),
-                            modifier = Modifier.clip(CircleShape).clickable { editingName = true },
-                        ) {
+                        IconButton(onClick = { editingName = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Edit,
                                 contentDescription = "Change name",
                                 tint = TextMuted,
-                                modifier = Modifier
-                                    .padding(10.dp)
-                                    .size(16.dp),
                             )
                         }
                     }
@@ -250,7 +239,7 @@ fun JoinScreen(
                 Surface(
                     color = CardDark,
                     shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -332,7 +321,7 @@ fun JoinScreen(
                 Surface(
                     color = CardDark,
                     shape = RoundedCornerShape(24.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
+                    tonalElevation = 1.dp,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -392,11 +381,10 @@ fun JoinScreen(
                             HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSubtle)
                         }
 
-                        // Unified pill room-code input + inline join button
+                        // Unified tonal room-code input + inline join button
                         Surface(
                             color = CardElevated,
                             shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, BorderSubtle),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -633,7 +621,6 @@ private fun LobbyRoomSection(
             Surface(
                 color = CardDark,
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, BorderSubtle),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -648,68 +635,76 @@ private fun LobbyRoomSection(
                 rooms.forEach { room ->
                     Surface(
                         color = CardDark,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, BorderSubtle),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .clickable(enabled = !isJoiningRoom) { onJoin(room.roomCode) },
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            Surface(
+                                color = if (room.isPlaying) AccentViolet.copy(alpha = 0.14f) else CardElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.size(44.dp),
+                            ) {
+                                val thumbUrl = if (!room.videoId.isNullOrBlank() || !room.thumbnailUrl.isNullOrBlank()) {
+                                    Thumbnails.safeUrl(room.thumbnailUrl.orEmpty(), room.videoId.orEmpty())
+                                } else {
+                                    ""
+                                }
+                                if (thumbUrl.isNotBlank()) {
+                                    AsyncImage(
+                                        model = thumbUrl,
+                                        contentDescription = room.trackTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (room.isPlaying) Icons.Rounded.GraphicEq else Icons.Rounded.MusicNote,
+                                            contentDescription = null,
+                                            tint = if (room.isPlaying) AccentSoft else TextMuted,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 val songLabel = room.trackTitle?.let { titleText ->
                                     if (!room.trackArtist.isNullOrBlank()) "$titleText · ${room.trackArtist}" else titleText
                                 } ?: "Nothing playing"
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (!showVisibilityBadge && room.isPlaying) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(SyncMint),
-                                        )
-                                    }
-                                    Text(
-                                        text = songLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
+                                Text(
+                                    text = songLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Text(
                                     text = "${room.roomCode} · ${room.memberCount} ${if (room.memberCount == 1) "listener" else "listeners"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TextMuted,
-                                    letterSpacing = 0.4.sp,
+                                    letterSpacing = 0.3.sp,
                                 )
                             }
                             if (showVisibilityBadge) {
-                                Spacer(Modifier.width(10.dp))
                                 Surface(
-                                    color = if (room.isPublic) AccentViolet.copy(alpha = 0.2f) else CardElevated,
+                                    color = if (room.isPublic) AccentViolet.copy(alpha = 0.16f) else CardElevated,
                                     shape = CircleShape,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (room.isPublic) AccentViolet.copy(alpha = 0.45f) else BorderSubtle,
-                                    ),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
@@ -722,6 +717,7 @@ private fun LobbyRoomSection(
                                         Text(
                                             text = if (room.isPublic) "Public" else "Private",
                                             style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
                                             color = if (room.isPublic) AccentSoft else TextMuted,
                                         )
                                     }

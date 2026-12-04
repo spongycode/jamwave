@@ -38,7 +38,7 @@ log = logging.getLogger("jamwave-bots")
 POOL_TTL_SECONDS = 7 * 24 * 3600
 SONGS_PER_ARTIST = 4
 QUEUE_MIN = 5  # below this, bots only add
-QUEUE_MAX = 60  # above this, bots don't add
+QUEUE_MAX = 35  # above this, bots don't add
 
 
 @dataclass
@@ -327,6 +327,10 @@ class Bot:
             return
         queue = s.get("queue") or []
         n = len(queue)
+        track_idx = int(s.get("trackIndex", -1))
+        if self.is_host and track_idx > 8 and queue:
+            await self.send({"type": "CMD_REMOVE_TRACK", "baseStateVersion": self.version(), "queueItemId": queue[0]["queueItemId"]})
+            return
         if n < QUEUE_MIN:
             return await self.add_own()
         if s.get("status") == "PAUSED":

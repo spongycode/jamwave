@@ -54,6 +54,8 @@ export interface RoomSummary {
   isPlaying: boolean;
   trackTitle: string | null;
   trackArtist: string | null;
+  videoId?: string | null;
+  thumbnailUrl?: string | null;
 }
 
 export interface Pong { type: 'PONG'; t1: number; t2: number; t3: number }
