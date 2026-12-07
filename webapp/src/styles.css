@@ -289,7 +289,7 @@ img { display: block; }
   padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
   box-shadow: var(--shadow);
 }
-.stage > :not(.stage-ambient) { position: relative; z-index: 1; }
+.stage > :not(.stage-ambient):not(.reaction-layer) { position: relative; z-index: 1; }
 .stage-ambient {
   position: absolute; inset: -24px; z-index: 0;
   background-size: cover; background-position: center;
@@ -529,7 +529,7 @@ img { display: block; }
 .lobby-count { flex: none; }
 .lobby-empty { padding: 14px; background: var(--card); border: 1px dashed var(--border); border-radius: 16px; text-align: center; }
 .spin-icon { animation: spin 0.9s linear infinite; }
-.reaction-bar { display: flex; align-items: center; justify-content: center; gap: 8px; padding-top: 2px; }
+.reaction-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding-top: 2px; }
 .react-btn { height: 32px; padding: 0 12px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--border); font-size: 16px; display: inline-flex; align-items: center; justify-content: center; transition: transform 0.12s, background-color 0.14s; }
 .react-btn:hover { background: var(--hover-tint); transform: translateY(-1px); }
 .reaction-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }

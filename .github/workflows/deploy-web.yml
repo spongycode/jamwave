@@ -1,0 +1,75 @@
+name: Deploy Web
+
+# Automatically deploys website/web-player changes on main to Cloudflare Pages (via jamwave-web)
+# without cutting a vX.Y.Z tag or building an Android APK. Tag releases still update version.json.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "webapp/**"
+      - "site/**"
+      - ".github/workflows/deploy-web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+env:
+  WEB_DEPLOY_REPO: git@github.com:spongycode/jamwave-web.git
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webapp/package-lock.json
+
+      - name: Test and build website
+        run: |
+          cd webapp
+          npm ci
+          npx tsc --noEmit
+          npm test
+          cd ..
+          DIST="$RUNNER_TEMP/site"
+          mkdir -p "$DIST"
+          cp -R site/. "$DIST/"
+          rm -f "$DIST/README.md"
+          (cd webapp && JAMWAVE_DEPLOY_DIR="$DIST" npm run build)
+          echo "DIST=$DIST" >> "$GITHUB_ENV"
+
+      - name: Deploy website
+        env:
+          DEPLOY_KEY: ${{ secrets.WEB_DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_KEY" ]; then echo "::error::WEB_DEPLOY_KEY secret is missing"; exit 1; fi
+          mkdir -p ~/.ssh
+          echo "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes"
+          git clone --depth 1 "$WEB_DEPLOY_REPO" deploy
+          # Preserve version.json (managed by APK tag releases) while replacing web/site assets.
+          if [ -f deploy/version.json ]; then
+            cp deploy/version.json "$DIST/version.json"
+          fi
+          find deploy -mindepth 1 -maxdepth 1 ! -name .git ! -name .gitignore -exec rm -rf {} +
+          cp -R "$DIST/." deploy/
+          cd deploy
+          git config user.name "jamwave-release"
+          git config user.email "jamwave-release@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy web ($GITHUB_SHA)" || { echo "Nothing to deploy"; exit 0; }
+          git push origin HEAD:main
+          rm -f ~/.ssh/deploy_key
