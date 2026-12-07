@@ -4,7 +4,7 @@ import { Icon, MicIcon } from './icons';
 import { formatDuration } from './common';
 
 /** Seek bar: tap to seek, drag to scrub (announces CMD_SEEKING while dragging). */
-export function Scrubber({ enabled, durationMs }: { enabled: boolean; durationMs: number }) {
+export function Scrubber({ enabled, durationMs, playing }: { enabled: boolean; durationMs: number; playing: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const start = useRef<{ x: number; moved: boolean } | null>(null);
@@ -58,7 +58,28 @@ export function Scrubber({ enabled, durationMs }: { enabled: boolean; durationMs
         }}
       >
         <div class="scrub-track" />
-        <div class="scrub-fill" style={{ width: `${progress * 100}%` }} />
+        <div class={`scrub-fill ${playing && drag === null ? 'wavy' : ''}`} style={{ width: `${progress * 100}%` }}>
+          {playing && drag === null && (
+            <svg class="scrub-wave" aria-hidden="true">
+              <defs>
+                <linearGradient id="scrub-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="var(--accent)" />
+                  <stop offset="100%" stop-color="var(--accent-soft)" />
+                </linearGradient>
+                <pattern id="scrub-wave-pat" width="24" height="10" patternUnits="userSpaceOnUse">
+                  <path
+                    d="M 0 5 Q 6 1.5, 12 5 T 24 5"
+                    fill="none"
+                    stroke="url(#scrub-grad)"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                  />
+                </pattern>
+              </defs>
+              <rect width="100%" height="10" fill="url(#scrub-wave-pat)" />
+            </svg>
+          )}
+        </div>
         {enabled && <div class="scrub-thumb" style={{ left: `clamp(4.5px, ${progress * 100}%, calc(100% - 4.5px))` }} />}
       </div>
       <div class="times t-label-s tnum">
@@ -92,7 +113,7 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
   const ambientArt = t ? (t.thumbnailUrl || `https://i.ytimg.com/vi/${t.videoId}/hqdefault.jpg`) : '';
 
   return (
-    <section class="stage" aria-label="Now playing">
+    <section class={`stage ${status === 'PLAYING' ? 'playing' : ''}`} aria-label="Now playing">
       <div class="video">
         {/* Preact never touches this node's children: the engine owns the iframe. */}
         <div class="video-host" ref={hostRef} />
@@ -122,7 +143,7 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
         )}
       </div>
 
-      <Scrubber enabled={!!t} durationMs={duration} />
+      <Scrubber enabled={!!t} durationMs={duration} playing={status === 'PLAYING'} />
 
       <div class="transport">
         <button class="t-btn t-chip tnum press" disabled={!t} onClick={() => s.seekByDelta(-10000)} aria-label="Back 10 seconds">-10s</button>

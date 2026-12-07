@@ -8,8 +8,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -132,6 +136,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -1264,6 +1269,7 @@ private fun PlayerStage(
                 MinimalScrubber(
                     progress = progress,
                     enabled = track != null,
+                    isPlaying = uiState.roomState?.status == "PLAYING",
                     isDragging = isDragging,
                     onScrubStart = { fraction ->
                         isDragging = true
@@ -1498,6 +1504,7 @@ private fun FloatingReactionsLayer(
 private fun MinimalScrubber(
     progress: Float,
     enabled: Boolean,
+    isPlaying: Boolean,
     isDragging: Boolean,
     onScrubStart: (Float) -> Unit,
     onScrubMove: (Float) -> Unit,
@@ -1510,6 +1517,20 @@ private fun MinimalScrubber(
     val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
     val trackHeight by animateDpAsState(targetValue = if (isDragging) 6.dp else 3.dp, label = "trackHeight")
     val thumbRadius by animateDpAsState(targetValue = if (isDragging) 7.dp else 4.5.dp, label = "thumbRadius")
+    val waveAmplitude by animateDpAsState(
+        targetValue = if (isPlaying && !isDragging) 2.5.dp else 0.dp,
+        label = "waveAmplitude",
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "scrubberWave")
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * Math.PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "wavePhase",
+    )
 
     Box(
         modifier = Modifier
@@ -1562,12 +1583,35 @@ private fun MinimalScrubber(
             val clamped = progress.coerceIn(0f, 1f)
             val fillWidth = (size.width * clamped).coerceAtLeast(0f)
             if (fillWidth > 0f) {
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(listOf(accentStart, accentEnd)),
-                    topLeft = Offset(0f, y),
-                    size = Size(fillWidth, h),
-                    cornerRadius = corner,
-                )
+                val ampPx = waveAmplitude.toPx()
+                val brush = Brush.horizontalGradient(listOf(accentStart, accentEnd))
+                if (ampPx > 0.25f) {
+                    val centerY = size.height / 2f
+                    val wavelengthPx = 22.dp.toPx().coerceAtLeast(1f)
+                    val stepPx = 3.dp.toPx().coerceAtLeast(1.5f)
+                    val path = Path()
+                    var x = 0f
+                    while (x < fillWidth) {
+                        val angle = (x / wavelengthPx) * (2f * Math.PI).toFloat() - wavePhase
+                        val wy = centerY + kotlin.math.sin(angle) * ampPx
+                        if (x == 0f) path.moveTo(x, wy) else path.lineTo(x, wy)
+                        x += stepPx
+                    }
+                    val endAngle = (fillWidth / wavelengthPx) * (2f * Math.PI).toFloat() - wavePhase
+                    path.lineTo(fillWidth, centerY + kotlin.math.sin(endAngle) * ampPx)
+                    drawPath(
+                        path = path,
+                        brush = brush,
+                        style = Stroke(width = h, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                } else {
+                    drawRoundRect(
+                        brush = brush,
+                        topLeft = Offset(0f, y),
+                        size = Size(fillWidth, h),
+                        cornerRadius = corner,
+                    )
+                }
             }
 
             if (enabled) {

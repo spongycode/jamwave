@@ -99,50 +99,63 @@ export function JoinScreen() {
           <button class="btn-primary press" style={{ height: 52 }} disabled={!nameInput.trim()} onClick={commitName}>Continue</button>
         </section>
       ) : (
-        <section class="card" style={{ gap: 18 }}>
+        <section class="card session-card" style={{ gap: 16 }}>
           {saved && (
             <button class="invite-banner press" style={{ width: '100%' }} onClick={() => s.rejoinSaved()}>
               <span class="t-label">Rejoin room {saved.code}</span>
               <Icon name="arrowForward" />
             </button>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <h2 class="t-title-m" style={{ margin: 0 }}>Start a session</h2>
-            <div class="t-body-s muted">Instant room with auto-generated code</div>
+          <div class="session-head">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <h2 class="t-title-l" style={{ margin: 0 }}>Start a session</h2>
+              <div class="t-body-s muted">Create a room or hop in with a code</div>
+            </div>
+            <span class="pill session-badge t-label-s">
+              <Icon name="eq" />
+              LIVE SYNC
+            </span>
           </div>
-          <button class="btn-primary press t-title-m" style={{ height: 54 }} disabled={joining} onClick={() => s.createRoom()}>
-            <span style={{ fontSize: 20, display: 'flex' }}><Icon name="add" /></span>
-            Create Room
+          <button class="create-cta press" disabled={joining} onClick={() => s.createRoom()}>
+            <span class="create-cta-icon"><Icon name="add" /></span>
+            <span class="create-cta-text">
+              <span class="t-title-m">Create Room</span>
+              <span class="t-label-s create-cta-sub">Instant room &amp; shareable link</span>
+            </span>
+            <span class="create-cta-arrow"><Icon name="arrowForward" /></span>
           </button>
-          <div class="divider t-label-s muted">or join</div>
-          {inviteHost && invite && code === invite.roomCode && (
-            <div class="invite-banner">
-              <span class="t-label" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Invite to room {invite.roomCode} on {inviteHost}</span>
-              <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={cancelInvite} aria-label="Cancel room invite">
-                <Icon name="close" />
+          <div class="join-section">
+            <div class="join-label t-label-s muted">OR JOIN WITH CODE</div>
+            {inviteHost && invite && code === invite.roomCode && (
+              <div class="invite-banner">
+                <span class="t-label" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Invite to room {invite.roomCode} on {inviteHost}</span>
+                <button class="press" style={{ color: 'var(--muted)', fontSize: 16 }} onClick={cancelInvite} aria-label="Cancel room invite">
+                  <Icon name="close" />
+                </button>
+              </div>
+            )}
+            <div class="code-pill">
+              <span class="code-hash" aria-hidden="true">#</span>
+              <input
+                placeholder="JAM42X"
+                value={code}
+                autocapitalize="characters"
+                autocomplete="off"
+                spellcheck={false}
+                enterkeyhint="go"
+                aria-label="Room code"
+                onInput={(e) => {
+                  const v = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+                  e.currentTarget.value = v;
+                  setCode(v);
+                  if (s.joinError.value) s.joinError.value = null;
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && canJoin) s.joinRoom(code); }}
+              />
+              <button class="code-go press" disabled={!canJoin} onClick={() => s.joinRoom(code)} aria-label="Join room">
+                {joining ? <span class="spinner" style={{ color: 'var(--on-accent)' }} /> : <Icon name="arrowForward" />}
               </button>
             </div>
-          )}
-          <div class="code-pill">
-            <input
-              placeholder="Enter room code (e.g. JAM42X)"
-              value={code}
-              autocapitalize="characters"
-              autocomplete="off"
-              spellcheck={false}
-              enterkeyhint="go"
-              aria-label="Room code"
-              onInput={(e) => {
-                const v = e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-                e.currentTarget.value = v;
-                setCode(v);
-                if (s.joinError.value) s.joinError.value = null;
-              }}
-              onKeyDown={(e) => { if (e.key === 'Enter' && canJoin) s.joinRoom(code); }}
-            />
-            <button class="code-go press" disabled={!canJoin} onClick={() => s.joinRoom(code)} aria-label="Join room">
-              {joining ? <span class="spinner" style={{ color: 'var(--on-accent)' }} /> : <Icon name="arrowForward" />}
-            </button>
           </div>
           {joinError && <div class="t-body-s" style={{ color: 'var(--rose)', padding: '0 4px' }} role="alert">{joinError}</div>}
         </section>

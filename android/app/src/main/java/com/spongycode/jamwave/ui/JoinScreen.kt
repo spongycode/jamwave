@@ -331,87 +331,170 @@ fun JoinScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Start a session",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary,
-                            )
-                            Text(
-                                text = "Instant room with auto-generated code",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted,
-                            )
-                        }
-
-                        Button(
-                            onClick = { onCreateRoom(serverUrl) },
-                            enabled = !isJoiningRoom && !forceUpdateBlocking,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AccentViolet,
-                                contentColor = OnAccent,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = OnAccent,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Create Room",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = OnAccent,
-                            )
-                        }
-
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSubtle)
-                            Text(
-                                text = "or join",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
-                            )
-                            HorizontalDivider(modifier = Modifier.weight(1f), color = BorderSubtle)
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = "Start a session",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                )
+                                Text(
+                                    text = "Create a room or hop in with a code",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted,
+                                )
+                            }
+                            Surface(
+                                color = AccentViolet.copy(alpha = 0.14f),
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, AccentViolet.copy(alpha = 0.35f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.GraphicEq,
+                                        contentDescription = null,
+                                        tint = AccentSoft,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                    Text(
+                                        text = "LIVE SYNC",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.8.sp,
+                                        ),
+                                        color = AccentSoft,
+                                    )
+                                }
+                            }
                         }
 
-                        // Unified tonal room-code input + inline join button
+                        val createEnabled = !isJoiningRoom && !forceUpdateBlocking
                         Surface(
-                            color = CardElevated,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            AccentViolet.copy(alpha = if (createEnabled) 1f else 0.45f),
+                                            AccentSoft.copy(alpha = if (createEnabled) 1f else 0.45f),
+                                        ),
+                                    ),
+                                )
+                                .clickable(enabled = createEnabled) { onCreateRoom(serverUrl) },
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                Box(modifier = Modifier.weight(1f)) {
-                                    if (roomCode.isEmpty()) {
-                                        Text(
-                                            text = "Enter room code (e.g. JAM42X)",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextMuted,
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = roomCode,
-                                        onValueChange = { input ->
-                                            roomCode = input.uppercase().filter { it.isLetterOrDigit() }.take(8)
-                                            if (joinError != null) onClearJoinError()
-                                        },
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(OnAccent.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = null,
+                                        tint = OnAccent,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                                ) {
+                                    Text(
+                                        text = "Create Room",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = OnAccent,
+                                    )
+                                    Text(
+                                        text = "Instant room & shareable link",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OnAccent.copy(alpha = 0.85f),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = OnAccent.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "OR JOIN WITH CODE",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 1.sp,
+                                ),
+                                color = TextMuted,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
+
+                            // Unified tonal room-code input + inline join button
+                            Surface(
+                                color = CardElevated,
+                                shape = RoundedCornerShape(16.dp),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "#",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TextMuted,
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        if (roomCode.isEmpty()) {
+                                            Text(
+                                                text = "JAM42X",
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    letterSpacing = 1.2.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                ),
+                                                color = TextMuted.copy(alpha = 0.7f),
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = roomCode,
+                                            onValueChange = { input ->
+                                                roomCode = input.uppercase().filter { it.isLetterOrDigit() }.take(8)
+                                                if (joinError != null) onClearJoinError()
+                                            },
                                         singleLine = true,
                                         cursorBrush = SolidColor(AccentSoft),
                                         textStyle = TextStyle(
@@ -465,6 +548,7 @@ fun JoinScreen(
                                     }
                                 }
                             }
+                        }
                         }
 
                         AnimatedVisibility(visible = joinError != null) {
