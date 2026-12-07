@@ -243,7 +243,11 @@ class Bot:
                     # The server forgets our readiness on reconnect, so forget what we reported too.
                     self.ready_for = self.ended_for = self.suggested_for = None
                     log.info("%s joined", self.persona.name)
-                    self.tasks = [asyncio.create_task(self.act_loop()), asyncio.create_task(self.watch_loop())]
+                    self.tasks = [
+                        asyncio.create_task(self.act_loop()),
+                        asyncio.create_task(self.react_loop()),
+                        asyncio.create_task(self.watch_loop()),
+                    ]
                     async for raw in ws:
                         await self.on_message(json.loads(raw))
             except Exception as err:
@@ -320,6 +324,18 @@ class Bot:
             except Exception as err:
                 log.warning("%s action failed: %s", self.persona.name, err)
             await asyncio.sleep(random.uniform(self.min_wait, self.max_wait))
+
+    async def react_loop(self) -> None:
+        await asyncio.sleep(random.uniform(10, 40))
+        while True:
+            await asyncio.sleep(random.uniform(45, 150))
+            s = self.state
+            emojis = (s or {}).get("reactionEmojis") or []
+            if s and s.get("status") == "PLAYING" and emojis:
+                try:
+                    await self.send({"type": "CMD_REACT", "emoji": random.choice(emojis)})
+                except Exception as err:
+                    log.warning("%s reaction failed: %s", self.persona.name, err)
 
     async def act(self) -> None:
         s = self.state
