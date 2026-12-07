@@ -84,6 +84,9 @@ data class FloatingReaction(
     val emoji: String,
     val name: String,
     val xFraction: Float,
+    val swayDirection: Float = 1f,
+    val swayAmplitudeDp: Float = 16f,
+    val swayCycles: Float = 1.5f,
 )
 
 sealed interface AppUpdateUiState {
@@ -1074,9 +1077,23 @@ object JamWaveCoordinator : RoomSocketListener {
 
     private fun pushFloatingReaction(emoji: String, name: String) {
         val id = ++reactionSeq
-        val xFraction = 0.14f + kotlin.random.Random.nextFloat() * 0.72f
+        val rng = kotlin.random.Random
+        val xFraction = 0.14f + rng.nextFloat() * 0.72f
+        val swayDirection = if (rng.nextBoolean()) 1f else -1f
+        val swayAmplitudeDp = 4f + rng.nextFloat() * 6f
+        val swayCycles = 0.6f + rng.nextFloat() * 0.5f
         _uiState.update { cur ->
-            cur.copy(reactions = (cur.reactions.takeLast(14) + FloatingReaction(id, emoji, name, xFraction)))
+            cur.copy(
+                reactions = (cur.reactions.takeLast(14) + FloatingReaction(
+                    id = id,
+                    emoji = emoji,
+                    name = name,
+                    xFraction = xFraction,
+                    swayDirection = swayDirection,
+                    swayAmplitudeDp = swayAmplitudeDp,
+                    swayCycles = swayCycles,
+                )),
+            )
         }
         scope.launch {
             delay(2200L)

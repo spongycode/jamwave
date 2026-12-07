@@ -1443,6 +1443,7 @@ private fun FloatingReactionsLayer(
     modifier: Modifier = Modifier,
 ) {
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
@@ -1464,12 +1465,14 @@ private fun FloatingReactionsLayer(
                     else -> 1f
                 }
                 val xPx = (boxSize.width * item.xFraction).roundToInt()
+                val swayAmplitudePx = with(density) { item.swayAmplitudeDp.dp.toPx() }
+                val swayPx = (kotlin.math.sin(p * Math.PI * 2.0 * item.swayCycles) * swayAmplitudePx * item.swayDirection).roundToInt()
                 val startY = (boxSize.height * 0.72f)
                 val yPx = (startY - p * boxSize.height * 0.62f).roundToInt()
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .offset { IntOffset(x = (xPx - 28).coerceAtLeast(0), y = yPx) }
+                        .offset { IntOffset(x = (xPx + swayPx - 28).coerceAtLeast(0), y = yPx) }
                         .graphicsLayer { this.alpha = alpha },
                 ) {
                     Text(text = item.emoji, fontSize = 26.sp)

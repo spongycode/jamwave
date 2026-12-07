@@ -111,9 +111,9 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
         <div class="np-text">
           <div class="t-title-m ellipsis">{t?.title ?? 'Nothing playing'}</div>
           <div class="t-body-s muted ellipsis">{t?.artist ?? 'Search a song below to start'}</div>
-          {t && buffering && (
-            <div class="buffering t-label-s"><span style={{ fontSize: 13, display: 'flex' }}><Icon name="eq" /></span>Buffering & syncing...</div>
-          )}
+          <div class="buffering t-label-s" style={{ visibility: t && buffering ? 'visible' : 'hidden' }} aria-hidden={!(t && buffering)}>
+            <span style={{ fontSize: 13, display: 'flex' }}><Icon name="eq" /></span>Buffering & syncing...
+          </div>
         </div>
         {t && (
           <button class={`lyrics-toggle press ${lyricsVisible ? 'on' : ''}`} onClick={onToggleLyrics} aria-label={lyricsVisible ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={lyricsVisible}>
@@ -152,9 +152,19 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
       {s.reactions.value.length > 0 && (
         <div class="reaction-layer" aria-hidden="true">
           {s.reactions.value.map((item) => (
-            <div key={item.id} class="reaction-float" style={{ left: `${item.leftPct}%` }}>
-              <span class="reaction-emoji">{item.emoji}</span>
-              <span class="reaction-name t-label-s">{item.name}</span>
+            <div
+              key={item.id}
+              class="reaction-float"
+              style={{
+                left: `${item.leftPct}%`,
+                '--sway': `${item.swayPx}px`,
+                '--sway-dur': item.swayDur,
+              } as Record<string, string>}
+            >
+              <div class="reaction-sway">
+                <span class="reaction-emoji">{item.emoji}</span>
+                <span class="reaction-name t-label-s">{item.name}</span>
+              </div>
             </div>
           ))}
         </div>

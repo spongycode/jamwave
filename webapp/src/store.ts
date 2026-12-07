@@ -90,7 +90,7 @@ export const lastDriftMs = signal<number | null>(null);
 export const audioError = signal<string | null>(null);
 export const needsAudioTap = signal(false);
 export const seekingNotice = signal<string | null>(null);
-export const reactions = signal<{ id: number; emoji: string; name: string; leftPct: number }[]>([]);
+export const reactions = signal<{ id: number; emoji: string; name: string; leftPct: number; swayPx: number; swayDur: string }[]>([]);
 export const sleepMode = signal<'off' | 'track' | number>('off');
 
 export const searchQuery = signal('');
@@ -151,7 +151,9 @@ const recentIds: string[] = [];
 function pushReaction(emoji: string, name: string): void {
   const id = ++reactionSeq;
   const leftPct = 14 + Math.round(Math.random() * 72);
-  reactions.value = [...reactions.value.slice(-14), { id, emoji, name, leftPct }];
+  const swayPx = (Math.random() < 0.5 ? 1 : -1) * (4 + Math.round(Math.random() * 6));
+  const swayDur = `${(1.4 + Math.random() * 1.0).toFixed(2)}s`;
+  reactions.value = [...reactions.value.slice(-14), { id, emoji, name, leftPct, swayPx, swayDur }];
   setTimeout(() => {
     reactions.value = reactions.value.filter((r) => r.id !== id);
   }, 2200);
