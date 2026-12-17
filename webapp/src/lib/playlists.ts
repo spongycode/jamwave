@@ -171,3 +171,40 @@ export class PlaylistStore {
     this.write(this.list().filter((p) => p.id !== id));
   }
 }
+
+const LIKED_STORAGE_KEY = 'jw.liked';
+
+/** Locally saved "Liked Songs" (newest first). Uses the same KeyValueStore pattern as PlaylistStore. */
+export class LikedSongsStore {
+  constructor(private readonly storage: KeyValueStore | null) {}
+
+  list(): TrackInput[] {
+    try {
+      const raw = this.storage?.getItem(LIKED_STORAGE_KEY);
+      const parsed = raw ? (JSON.parse(raw) as TrackInput[]) : [];
+      return Array.isArray(parsed) ? parsed.filter((t) => t && typeof t.videoId === 'string' && t.videoId) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private write(list: TrackInput[]): void {
+    try {
+      this.storage?.setItem(LIKED_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      throw new Error('Could not save on this device (storage is full or blocked)');
+    }
+  }
+
+  toggle(track: TrackInput): { liked: boolean; tracks: TrackInput[] } {
+    const clean = cleanTrack(track);
+    if (!clean.videoId) return { liked: false, tracks: this.list() };
+    const current = this.list();
+    const exists = current.some((t) => t.videoId === clean.videoId);
+    const next = exists
+      ? current.filter((t) => t.videoId !== clean.videoId)
+      : [clean, ...current].slice(0, MAX_SAVED_TRACKS);
+    this.write(next);
+    return { liked: !exists, tracks: next };
+  }
+}

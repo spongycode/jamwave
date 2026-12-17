@@ -73,7 +73,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const loadingSugg = s.isLoadingSuggestions.value;
   const [drag, setDrag] = useState<DragState | null>(null);
   const [savingQueue, setSavingQueue] = useState(false);
-  const hasSaved = s.savedPlaylists.value.length > 0;
+  const hasSaved = s.savedPlaylists.value.length > 0 || s.likedSongs.value.length > 0;
   const dragRef = useRef<DragState | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const upNextRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
   const display = drag ? drag.order : queue;
   const n = queue.length;
   // Short when the header also carries Save / My playlists, so it fits at 375px.
-  const compact = n > 0 && s.savedPlaylists.value.length > 0;
+  const compact = n > 0 && hasSaved;
   const countLabel = n > 1 ? `${n} tracks${compact ? '' : ' • swipe left to delete'}` : n === 1 ? `1 track${compact ? '' : ' • swipe left to delete'}` : '0 tracks';
   const showSugg = (n > 0 && sugg.length > 0) || loadingSugg || auto;
 
@@ -225,6 +225,14 @@ export function UpNext({ onOpenSaved }: { onOpenSaved: () => void }) {
                       <div class="row-title t-body ellipsis">{t.title}</div>
                       <div class="t-label-s muted ellipsis">{t.artist} • {t.addedBy}</div>
                     </div>
+                    <button
+                      class={`heart-btn press ${s.isLiked(t.videoId) ? 'liked' : ''}`}
+                      onClick={(e) => { e.stopPropagation(); s.toggleLike(t); }}
+                      aria-label={s.isLiked(t.videoId) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+                      title={s.isLiked(t.videoId) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+                    >
+                      <Icon name={s.isLiked(t.videoId) ? 'heart' : 'heartOutline'} />
+                    </button>
                     <span class="t-label-s muted tnum">{formatDuration(t.durationMs)}</span>
                     {n > 1 && (
                       <span

@@ -1,7 +1,7 @@
 // App-wide state and actions: the web counterpart of android playback/JamWaveCoordinator.kt.
 import { computed, signal } from '@preact/signals';
 import { fetchPlaylist, fetchSuggestions, getCachedSearch, searchPlaylists, searchTracks, type PlaylistSearchResult, type SearchFilter } from './lib/api';
-import { MAX_IMPORT_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
+import { LikedSongsStore, MAX_IMPORT_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, playlistSourceUrl, shuffled, type PlaylistData, type PlaylistLink, type SavedPlaylist } from './lib/playlists';
 import { DEFAULT_SERVER_URL, generateRoomCode, parseConfigServer, safeThumbnailUrl, sanitizeRoomCode } from './lib/links';
 import { fetchLyrics, type LyricLine, type LyricsData } from './lib/lyrics';
 import { currentTrack, type ClientMessage, type RoomState, type RoomSummary, type Track, type TrackInput } from './lib/protocol';
@@ -684,8 +684,11 @@ export function searchSongs(query: string, immediate = false): void {
 }
 
 // ---------- playlists ----------
-const playlistStore = new PlaylistStore((() => { try { return localStorage; } catch { return null; } })());
+const localStorageOrNull = (() => { try { return localStorage; } catch { return null; } })();
+const playlistStore = new PlaylistStore(localStorageOrNull);
+const likedStore = new LikedSongsStore(localStorageOrNull);
 export const savedPlaylists = signal<SavedPlaylist[]>(playlistStore.list());
+export const likedSongs = signal<TrackInput[]>(likedStore.list());
 let playlistAbort: AbortController | null = null;
 
 function loadPlaylistPreview(link: PlaylistLink, fromResults = false): void {
@@ -748,6 +751,21 @@ export function renamePlaylist(id: string, name: string): void {
 
 export function deletePlaylist(id: string): void {
   try { playlistStore.remove(id); refreshPlaylists(); } catch (err) { showToast(err instanceof Error ? err.message : 'Could not delete'); }
+}
+
+export function isLiked(videoId: string | null | undefined): boolean {
+  if (!videoId) return false;
+  return likedSongs.value.some((t) => t.videoId === videoId);
+}
+
+export function toggleLike(track: TrackInput): void {
+  try {
+    const { liked, tracks } = likedStore.toggle(track);
+    likedSongs.value = tracks;
+    showToast(liked ? 'Saved to Liked Songs' : 'Removed from Liked Songs');
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : 'Could not update Liked Songs');
+  }
 }
 
 export function saveQueueAsPlaylist(name: string): boolean {

@@ -55,6 +55,7 @@ class JamWavePlaybackService : MediaSessionService() {
     private var resolveJob: Job? = null
     private var prefetchJob: Job? = null
     private var scheduledStartJob: Job? = null
+    private var errorRetryJob: Job? = null
     private var syncLoopJob: Job? = null
 
     private var loadedQueueItemId: String? = null
@@ -62,6 +63,7 @@ class JamWavePlaybackService : MediaSessionService() {
     private var readySentForItemId: String? = null
     private var trackEndedSentForItemId: String? = null
     private var prefetchedVideoId: String? = null
+    private var errorRetryCount: Int = 0
 
     private var lastHardSeekElapsedMs: Long = 0L
     private var lastPlayOrSeekElapsedMs: Long = 0L
@@ -154,6 +156,8 @@ class JamWavePlaybackService : MediaSessionService() {
             val currentTrack = room.currentTrack ?: return
             if (playbackState == Player.STATE_READY && loadedQueueItemId == currentTrack.queueItemId) {
                 isPlayerPreparedForCurrent = true
+                errorRetryCount = 0
+                JamWaveCoordinator.setAudioError(null)
                 if (readySentForItemId != currentTrack.queueItemId) {
                     readySentForItemId = currentTrack.queueItemId
                     JamWaveCoordinator.sendClientReady(currentTrack.queueItemId)
@@ -172,6 +176,24 @@ class JamWavePlaybackService : MediaSessionService() {
             val videoId = loadedVideoId
             if (videoId != null) {
                 YouTubeAudioRepository.invalidate(videoId)
+            }
+            isPlayerPreparedForCurrent = false
+            val currentTrack = JamWaveCoordinator.uiState.value.roomState?.currentTrack
+            if (currentTrack != null &&
+                currentTrack.queueItemId == loadedQueueItemId &&
+                errorRetryCount < 2
+            ) {
+                errorRetryCount += 1
+                val attempt = errorRetryCount
+                errorRetryJob?.cancel()
+                errorRetryJob = serviceScope.launch {
+                    delay(600L * attempt)
+                    val latest = JamWaveCoordinator.uiState.value.roomState?.currentTrack
+                    if (latest?.queueItemId == currentTrack.queueItemId) {
+                        loadNewTrack(latest, resetRetries = false)
+                    }
+                }
+                return
             }
             JamWaveCoordinator.setAudioError(error.message ?: "Playback error")
         }
@@ -193,7 +215,12 @@ class JamWavePlaybackService : MediaSessionService() {
                         resetPlayback()
                         return@collect
                     }
-                    if (track.queueItemId != loadedQueueItemId) {
+                    val needsErrorRecovery = player.playerError != null ||
+                        (player.playbackState == Player.STATE_IDLE &&
+                            !isPlayerPreparedForCurrent &&
+                            resolveJob?.isActive != true &&
+                            errorRetryJob?.isActive != true)
+                    if (track.queueItemId != loadedQueueItemId || needsErrorRecovery) {
                         loadNewTrack(track)
                     } else {
                         reconcileStateImmediate(room)
@@ -220,6 +247,8 @@ class JamWavePlaybackService : MediaSessionService() {
         resolveJob?.cancel()
         prefetchJob?.cancel()
         scheduledStartJob?.cancel()
+        errorRetryJob?.cancel()
+        errorRetryCount = 0
         loadedQueueItemId = null
         loadedVideoId = null
         readySentForItemId = null
@@ -233,9 +262,12 @@ class JamWavePlaybackService : MediaSessionService() {
         JamWaveCoordinator.updatePlaybackTelemetry(0L, 0L, false, 0L, 1.0f, null)
     }
 
-    private fun loadNewTrack(track: TrackDto) {
+    private fun loadNewTrack(track: TrackDto, resetRetries: Boolean = true) {
         resolveJob?.cancel()
         scheduledStartJob?.cancel()
+        errorRetryJob?.cancel()
+        if (resetRetries) errorRetryCount = 0
+        JamWaveCoordinator.setAudioError(null)
         loadedQueueItemId = track.queueItemId
         loadedVideoId = track.videoId
         readySentForItemId = null

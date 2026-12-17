@@ -112,26 +112,63 @@ export function PastedPlaylist({ onDone }: { onDone: () => void }) {
   );
 }
 
-/** The Playlists tab: saved playlists, filtered by the search text. */
+const LIKED_PLAYLIST_ID = '__liked__';
+
+/** The Playlists tab: Liked Songs pinned first + saved playlists, filtered by the search text. */
 export function SavedPlaylists({ filter, onDone }: { filter: string; onDone: () => void }) {
   const list = s.savedPlaylists.value;
+  const liked = s.likedSongs.value;
   const [openId, setOpenId] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<SavedPlaylist | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<SavedPlaylist | null>(null);
   const q = filter.trim().toLowerCase();
+  const showLiked = liked.length > 0 && (!q || 'liked songs'.includes(q) || liked.some((t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q)));
   const shown = q ? list.filter((p) => p.name.toLowerCase().includes(q)) : list;
   const open = list.find((p) => p.id === openId) ?? null;
 
-  if (!list.length) {
+  if (!list.length && !liked.length) {
     return (
       <div class="empty t-body-s" style={{ padding: '40px 16px' }}>
-        No saved playlists yet. Find one in Playlists, paste a YouTube playlist link, or save the queue from Up Next.
+        No liked songs or saved playlists yet. Tap the heart on any song, paste a YouTube playlist link, or save the queue from Up Next.
       </div>
     );
   }
   return (
     <>
-      {open ? (
+      {openId === LIKED_PLAYLIST_ID && liked.length > 0 ? (
+        <>
+          <button class="text-btn press muted pl-back" onClick={() => setOpenId(null)}><Icon name="arrowBack" />All playlists</button>
+          <div class="pl-card">
+            <div class="pl-head">
+              <div class="pl-cover liked-cover"><Icon name="heart" /></div>
+              <div class="row-text">
+                <div class="t-title-s pl-title">Liked Songs</div>
+                <div class="t-label-s muted ellipsis">Saved on this device</div>
+                <div class="t-label-s muted">{liked.length} {liked.length === 1 ? 'track' : 'tracks'} • {totalDuration(liked)}</div>
+              </div>
+            </div>
+            <div class="pl-actions">
+              <button class="btn-primary press pl-btn" onClick={() => addToRoom(liked, 'Liked Songs', 'all', onDone)}><Icon name="add" />Add all</button>
+              <button class="btn-secondary press pl-btn" onClick={() => addToRoom(liked, 'Liked Songs', 'shuffle', onDone)}><Icon name="shuffle" />Shuffle in</button>
+              <button class="btn-secondary press pl-btn" onClick={() => addToRoom(liked, 'Liked Songs', 'next', onDone)}><Icon name="next" />Play next</button>
+            </div>
+            <div class="pl-tracks">
+              {liked.map((t) => (
+                <div key={t.videoId} class="result press" role="button" tabIndex={0} onClick={() => { s.addTrack(t, true); onDone(); }} onKeyDown={(e) => { if (e.key === 'Enter') { s.addTrack(t, true); onDone(); } }}>
+                  <Thumb src={t.thumbnailUrl} videoId={t.videoId} />
+                  <div class="row-text">
+                    <div class="t-body-s ellipsis">{t.title}</div>
+                    <div class="t-label-s muted ellipsis">{t.artist}{t.durationMs > 0 ? ` • ${formatDuration(t.durationMs)}` : ''}</div>
+                  </div>
+                  <button class="heart-btn liked press" onClick={(e) => { e.stopPropagation(); s.toggleLike(t); if (liked.length <= 1) setOpenId(null); }} aria-label="Remove from Liked Songs" title="Unlike"><Icon name="heart" /></button>
+                  <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.playNextTrack(t); }} aria-label="Play next" title="Play next"><Icon name="playlistPlay" /></button>
+                  <button class="add-btn press" onClick={(e) => { e.stopPropagation(); s.addTrack(t, false); }} aria-label="Add to queue" title="Add to queue"><Icon name="add" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      ) : open ? (
         <>
           <button class="text-btn press muted pl-back" onClick={() => setOpenId(null)}><Icon name="arrowBack" />All playlists</button>
           <PlaylistCard
@@ -148,17 +185,29 @@ export function SavedPlaylists({ filter, onDone }: { filter: string; onDone: () 
             </div>
           </PlaylistCard>
         </>
-      ) : shown.length ? (
-        shown.map((p) => (
-          <div key={p.id} class="result press" role="button" tabIndex={0} onClick={() => setOpenId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(p.id); }}>
-            <Thumb src={p.tracks[0]?.thumbnailUrl ?? ''} videoId={p.tracks[0]?.videoId} />
-            <div class="row-text">
-              <div class="t-body ellipsis">{p.name}</div>
-              <div class="t-label-s muted ellipsis">{p.tracks.length} tracks • {totalDuration(p.tracks)}</div>
+      ) : (showLiked || shown.length > 0) ? (
+        <>
+          {showLiked && (
+            <div class="result press" role="button" tabIndex={0} onClick={() => setOpenId(LIKED_PLAYLIST_ID)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(LIKED_PLAYLIST_ID); }}>
+              <div class="thumb liked-cover"><Icon name="heart" /></div>
+              <div class="row-text">
+                <div class="t-body ellipsis">Liked Songs</div>
+                <div class="t-label-s muted ellipsis">{liked.length} {liked.length === 1 ? 'track' : 'tracks'} • {totalDuration(liked)}</div>
+              </div>
+              <span class="muted" style={{ fontSize: 18, display: 'flex' }}><Icon name="arrowForward" /></span>
             </div>
-            <span class="muted" style={{ fontSize: 18, display: 'flex' }}><Icon name="arrowForward" /></span>
-          </div>
-        ))
+          )}
+          {shown.map((p) => (
+            <div key={p.id} class="result press" role="button" tabIndex={0} onClick={() => setOpenId(p.id)} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(p.id); }}>
+              <Thumb src={p.tracks[0]?.thumbnailUrl ?? ''} videoId={p.tracks[0]?.videoId} />
+              <div class="row-text">
+                <div class="t-body ellipsis">{p.name}</div>
+                <div class="t-label-s muted ellipsis">{p.tracks.length} tracks • {totalDuration(p.tracks)}</div>
+              </div>
+              <span class="muted" style={{ fontSize: 18, display: 'flex' }}><Icon name="arrowForward" /></span>
+            </div>
+          ))}
+        </>
       ) : (
         <div class="empty t-body-s">No saved playlist matches "{filter.trim()}"</div>
       )}

@@ -28,8 +28,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,6 +77,7 @@ import com.spongycode.jamwave.playback.PlaylistImportState
 internal enum class PlaylistAddMode { ADD_ALL, SHUFFLE_IN, PLAY_NEXT }
 
 private const val PREVIEW_TRACK_COUNT = 5
+private const val LIKED_PLAYLIST_ID = "__liked__"
 
 internal fun trackCountLabel(count: Int): String = if (count == 1) "1 track" else "$count tracks"
 
@@ -415,7 +419,11 @@ private fun PlaylistCover(thumbnailUrl: String, size: Int) {
 @Composable
 internal fun SavedPlaylistsPane(
     playlists: List<SavedPlaylist>,
+    likedSongs: List<TrackDto>,
     onAdd: (tracks: List<TrackDto>, mode: PlaylistAddMode, label: String) -> Unit,
+    onToggleLike: (TrackDto) -> Unit,
+    onQueueTrack: (TrackDto) -> Unit,
+    onPlayNextTrack: (TrackDto) -> Unit,
     onRename: (id: String, newName: String) -> Unit,
     onDelete: (id: String) -> Unit,
 ) {
@@ -424,7 +432,174 @@ internal fun SavedPlaylistsPane(
     var deleting by remember { mutableStateOf<SavedPlaylist?>(null) }
     val selected = selectedId?.let { id -> playlists.firstOrNull { it.id == id } }
 
-    if (selected != null) {
+    if (selectedId == LIKED_PLAYLIST_ID && likedSongs.isNotEmpty()) {
+        BackHandler { selectedId = null }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BackTextButton(label = "My playlists", onClick = { selectedId = null })
+            Surface(
+                color = CardDark,
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LikedSongsCover(size = 56)
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Liked Songs",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "Saved on this phone • ${trackCountLabel(likedSongs.size)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        PlaylistActionButton(
+                            label = "Add all",
+                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            primary = true,
+                            onClick = { onAdd(likedSongs, PlaylistAddMode.ADD_ALL, "Liked Songs") },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PlaylistActionButton(
+                            label = "Shuffle",
+                            icon = Icons.Rounded.Shuffle,
+                            primary = false,
+                            onClick = { onAdd(likedSongs, PlaylistAddMode.SHUFFLE_IN, "Liked Songs") },
+                            modifier = Modifier.weight(1f),
+                        )
+                        PlaylistActionButton(
+                            label = "Play next",
+                            icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                            primary = false,
+                            onClick = { onAdd(likedSongs, PlaylistAddMode.PLAY_NEXT, "Liked Songs") },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(likedSongs, key = { it.videoId }) { track ->
+                    Surface(
+                        color = CardDark,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onQueueTrack(track) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AsyncImage(
+                                model = Thumbnails.safeUrl(track.thumbnailUrl, track.videoId),
+                                contentDescription = track.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(BgDark),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track.artist,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Surface(
+                                color = CardElevated,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        onToggleLike(track)
+                                        if (likedSongs.size <= 1) selectedId = null
+                                    },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Favorite,
+                                        contentDescription = "Remove from Liked Songs",
+                                        tint = DangerRose,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = CardElevated,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onPlayNextTrack(track) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                        contentDescription = "Play next",
+                                        tint = AccentSoft,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = CardElevated,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onQueueTrack(track) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Add to queue",
+                                        tint = AccentSoft,
+                                        modifier = Modifier.size(17.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if (selected != null) {
         BackHandler { selectedId = null }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BackTextButton(label = "My playlists", onClick = { selectedId = null })
@@ -450,7 +625,7 @@ internal fun SavedPlaylistsPane(
                 },
             )
         }
-    } else if (playlists.isEmpty()) {
+    } else if (playlists.isEmpty() && likedSongs.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -458,8 +633,8 @@ internal fun SavedPlaylistsPane(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "No saved playlists yet. Paste a YouTube playlist link in search, " +
-                    "or save the queue from Up Next.",
+                text = "No liked songs or saved playlists yet. Tap the heart on any song, " +
+                    "paste a YouTube playlist link in search, or save the queue from Up Next.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextMuted,
                 textAlign = TextAlign.Center,
@@ -471,6 +646,43 @@ internal fun SavedPlaylistsPane(
             contentPadding = PaddingValues(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (likedSongs.isNotEmpty()) {
+                item(key = LIKED_PLAYLIST_ID) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { selectedId = LIKED_PLAYLIST_ID }
+                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        LikedSongsCover(size = 48)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Liked Songs",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = trackCountLabel(likedSongs.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted,
+                                maxLines = 1,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = TextMuted,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
             items(playlists, key = { it.id }) { playlist ->
                 Row(
                     modifier = Modifier
@@ -744,5 +956,30 @@ private fun ConfirmDeletePlaylistDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LikedSongsCover(size: Int) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size.dp)
+            .clip(RoundedCornerShape((size / 5).dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        DangerRose.copy(alpha = 0.32f),
+                        AccentViolet.copy(alpha = 0.32f),
+                    ),
+                ),
+            ),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = DangerRose,
+            modifier = Modifier.size((size / 2).dp),
+        )
     }
 }

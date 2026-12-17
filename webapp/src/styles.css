@@ -361,6 +361,11 @@ img { display: block; }
 .buffering { display: flex; align-items: center; gap: 5px; color: var(--amber); }
 .lyrics-toggle { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--card-2); border: 1px solid var(--border); color: var(--muted); flex: none; }
 .lyrics-toggle.on { background: var(--accent-22); border-color: var(--accent); color: var(--accent-soft); }
+.lyrics-toggle.liked { background: rgba(251, 113, 133, 0.16); border-color: rgba(251, 113, 133, 0.5); color: var(--rose); }
+.heart-btn { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--muted); flex: none; font-size: 16px; transition: color 0.12s, background 0.12s; }
+.heart-btn:hover, .heart-btn:focus-visible { color: var(--rose); background: rgba(251, 113, 133, 0.12); }
+.heart-btn.liked { color: var(--rose); }
+.liked-cover { display: grid; place-items: center; background: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(168, 85, 247, 0.28)); color: var(--rose); border-radius: 10px; font-size: 22px; }
 .times { display: flex; justify-content: space-between; color: var(--muted); }
 .transport { display: flex; align-items: center; justify-content: space-evenly; }
 .t-btn { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--text); font-size: 25px; transition: background-color 0.15s, color 0.15s; }

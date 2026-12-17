@@ -81,6 +81,8 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Share
@@ -350,7 +352,9 @@ fun RoomScreen(
                 onRemove = { JamWaveCoordinator.removeTrack(it.queueItemId) },
                 onMove = { queueItemId, toIndex -> JamWaveCoordinator.moveTrack(queueItemId, toIndex) },
                 onSaveQueue = { saveQueueDialogOpen = true },
-                hasSavedPlaylists = uiState.savedPlaylists.isNotEmpty(),
+                hasSavedPlaylists = uiState.savedPlaylists.isNotEmpty() || uiState.likedSongs.isNotEmpty(),
+                likedVideoIds = uiState.likedSongs.mapTo(HashSet()) { it.videoId },
+                onToggleLike = { track -> JamWaveCoordinator.toggleLike(track) },
                 onOpenSavedPlaylists = {
                     savedTabSelected = true
                     searchExpanded = true
@@ -810,7 +814,11 @@ private fun FullScreenSearchOverlay(
                 )
                 savedTab -> SavedPlaylistsPane(
                     playlists = uiState.savedPlaylists,
+                    likedSongs = uiState.likedSongs,
                     onAdd = onAddPlaylist,
+                    onToggleLike = { track -> JamWaveCoordinator.toggleLike(track) },
+                    onQueueTrack = { track -> JamWaveCoordinator.addTrack(track, playNow = false) },
+                    onPlayNextTrack = { track -> JamWaveCoordinator.playNext(track) },
                     onRename = { id, name -> JamWaveCoordinator.renameSavedPlaylist(id, name) },
                     onDelete = { id ->
                         JamWaveCoordinator.deleteSavedPlaylist(id)
@@ -1243,23 +1251,49 @@ private fun PlayerStage(
                 }
 
                 if (track != null) {
-                    Surface(
-                        color = if (lyricsVisible) AccentViolet.copy(alpha = 0.2f) else CardElevated,
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .semantics {
-                                contentDescription = if (lyricsVisible) "Hide lyrics" else "Show lyrics"
-                            }
-                            .clickable(onClick = onToggleLyrics),
+                    val isLiked = uiState.likedSongs.any { it.videoId == track.videoId }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            SpotifyLyricsIcon(
-                                active = lyricsVisible,
-                                tint = if (lyricsVisible) AccentSoft else TextMuted,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Surface(
+                            color = if (isLiked) DangerRose.copy(alpha = 0.16f) else CardElevated,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .semantics {
+                                    contentDescription = if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs"
+                                }
+                                .clickable { JamWaveCoordinator.toggleLike(track) },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = null,
+                                    tint = if (isLiked) DangerRose else TextMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            color = if (lyricsVisible) AccentViolet.copy(alpha = 0.2f) else CardElevated,
+                            shape = CircleShape,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .semantics {
+                                    contentDescription = if (lyricsVisible) "Hide lyrics" else "Show lyrics"
+                                }
+                                .clickable(onClick = onToggleLyrics),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                SpotifyLyricsIcon(
+                                    active = lyricsVisible,
+                                    tint = if (lyricsVisible) AccentSoft else TextMuted,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1645,6 +1679,8 @@ private fun UpNextQueueList(
     onMove: (queueItemId: String, toIndex: Int) -> Unit,
     onSaveQueue: () -> Unit,
     hasSavedPlaylists: Boolean,
+    likedVideoIds: Set<String>,
+    onToggleLike: (TrackDto) -> Unit,
     onOpenSavedPlaylists: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1979,6 +2015,24 @@ private fun UpNextQueueList(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                            val isLiked = track.videoId in likedVideoIds
+                            Surface(
+                                color = Color.Transparent,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onToggleLike(track) },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = if (isLiked) "Remove from Liked Songs" else "Save to Liked Songs",
+                                        tint = if (isLiked) DangerRose else TextMuted.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             }
                             Text(
                                 text = formatDuration(track.durationMs),

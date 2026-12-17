@@ -135,4 +135,27 @@ class SavedPlaylistStoreTest {
         s.save("Fresh", tracks(1))
         assertEquals(1, s.getAll().size)
     }
+
+    @Test
+    fun `liked songs store toggles newest first and persists`() {
+        val storage = MemoryStorage()
+        val liked = LikedSongsStore(storage)
+        val t = tracks(2)
+
+        val (added1, list1) = liked.toggle(t[0])
+        assertTrue(added1)
+        assertEquals(listOf(t[0].videoId), list1.map { it.videoId })
+
+        val (added2, list2) = liked.toggle(t[1])
+        assertTrue(added2)
+        assertEquals(listOf(t[1].videoId, t[0].videoId), list2.map { it.videoId })
+        assertTrue(liked.isLiked(t[0].videoId))
+
+        val (removed1, list3) = liked.toggle(t[0])
+        assertFalse(removed1)
+        assertEquals(listOf(t[1].videoId), list3.map { it.videoId })
+
+        val reloaded = LikedSongsStore(storage)
+        assertEquals(listOf(t[1].videoId), reloaded.getAll().map { it.videoId })
+    }
 }

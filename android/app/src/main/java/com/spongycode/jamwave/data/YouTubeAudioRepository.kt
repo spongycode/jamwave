@@ -81,7 +81,7 @@ object YouTubeAudioRepository {
 
     // Pin exact format priority so devices across countries decode the same audio container/frames.
     private val PREFERRED_ITAGS = listOf(140, 251, 250, 139, 249)
-    private const val STREAM_CACHE_TTL_MS = 4 * 60 * 60 * 1000L
+    private const val STREAM_CACHE_TTL_MS = 30 * 60 * 1000L
     private const val SUGGESTION_MIN_DURATION_SEC = 35L
     private const val SUGGESTION_MAX_DURATION_SEC = 900L
 

@@ -22,14 +22,17 @@ interface PlaylistStorage {
     fun write(json: String)
 }
 
-/** Stores the JSON in `filesDir/saved_playlists.json`, written atomically via a temp file. */
-class FilePlaylistStorage(context: Context) : PlaylistStorage {
-    private val file = File(context.applicationContext.filesDir, FILE_NAME)
+/** Stores the JSON in `filesDir/<fileName>`, written atomically via a temp file. */
+class FilePlaylistStorage(
+    context: Context,
+    private val fileName: String = DEFAULT_FILE_NAME,
+) : PlaylistStorage {
+    private val file = File(context.applicationContext.filesDir, fileName)
 
     override fun read(): String? = runCatching { if (file.isFile) file.readText() else null }.getOrNull()
 
     override fun write(json: String) {
-        val tmp = File(file.parentFile, "$FILE_NAME.tmp")
+        val tmp = File(file.parentFile, "$fileName.tmp")
         tmp.writeText(json)
         if (!tmp.renameTo(file)) {
             file.writeText(json)
@@ -38,7 +41,7 @@ class FilePlaylistStorage(context: Context) : PlaylistStorage {
     }
 
     private companion object {
-        const val FILE_NAME = "saved_playlists.json"
+        const val DEFAULT_FILE_NAME = "saved_playlists.json"
     }
 }
 
@@ -140,3 +143,41 @@ class SavedPlaylistStore(
 
 class PlaylistLimitException(max: Int) :
     IllegalStateException("You can keep up to $max playlists; delete one first")
+
+/**
+ * On-device "Liked Songs" (newest first). Uses [PlaylistStorage] so it's unit-testable.
+ */
+class LikedSongsStore(private val storage: PlaylistStorage) {
+    private val serializer = ListSerializer(TrackDto.serializer())
+    private var cache: List<TrackDto>? = null
+
+    @Synchronized
+    fun getAll(): List<TrackDto> {
+        cache?.let { return it }
+        val loaded = storage.read()
+            ?.let { raw -> runCatching { protocolJson.decodeFromString(serializer, raw) }.getOrNull() }
+            .orEmpty()
+            .filter { it.videoId.isNotBlank() }
+        cache = loaded
+        return loaded
+    }
+
+    @Synchronized
+    fun isLiked(videoId: String): Boolean = getAll().any { it.videoId == videoId }
+
+    @Synchronized
+    fun toggle(track: TrackDto): Pair<Boolean, List<TrackDto>> {
+        if (track.videoId.isBlank()) return false to getAll()
+        val current = getAll()
+        val exists = current.any { it.videoId == track.videoId }
+        val clean = track.copy(queueItemId = "", addedBy = "")
+        val next = if (exists) {
+            current.filterNot { it.videoId == track.videoId }
+        } else {
+            (listOf(clean) + current).take(SavedPlaylistStore.MAX_TRACKS)
+        }
+        cache = next
+        storage.write(protocolJson.encodeToString(serializer, next))
+        return (!exists) to next
+    }
+}

@@ -18,6 +18,7 @@ import com.spongycode.jamwave.data.OutgoingAddTrack
 import com.spongycode.jamwave.data.OutgoingAddTracks
 import com.spongycode.jamwave.data.FilePlaylistStorage
 import com.spongycode.jamwave.data.ImportedPlaylist
+import com.spongycode.jamwave.data.LikedSongsStore
 import com.spongycode.jamwave.data.PlaylistLink
 import com.spongycode.jamwave.data.PlaylistLinkParser
 import com.spongycode.jamwave.data.PlaylistSearchResult
@@ -168,6 +169,7 @@ data class JamWaveUiState(
     /** True when [playlistImport] was opened from a playlist search result, not a pasted link. */
     val playlistImportFromSearch: Boolean = false,
     val savedPlaylists: List<SavedPlaylist> = emptyList(),
+    val likedSongs: List<TrackDto> = emptyList(),
     val isRoomHost: Boolean = false,
     val publicRooms: List<RoomSummaryDto> = emptyList(),
     val myRooms: List<RoomSummaryDto> = emptyList(),
@@ -232,6 +234,9 @@ object JamWaveCoordinator : RoomSocketListener {
     @Volatile
     private var playlistStore: SavedPlaylistStore? = null
 
+    @Volatile
+    private var likedStore: LikedSongsStore? = null
+
     /** Saved-playlist file I/O: off the main thread, one operation at a time. */
     private val playlistIo = Dispatchers.IO.limitedParallelism(1)
     private var suggestionsJob: Job? = null
@@ -270,9 +275,12 @@ object JamWaveCoordinator : RoomSocketListener {
         }
         val store = SavedPlaylistStore(FilePlaylistStorage(appCtx))
         playlistStore = store
+        val lStore = LikedSongsStore(FilePlaylistStorage(appCtx, "liked_songs.json"))
+        likedStore = lStore
         scope.launch(playlistIo) {
             val saved = store.getAll()
-            _uiState.update { it.copy(savedPlaylists = saved) }
+            val liked = lStore.getAll()
+            _uiState.update { it.copy(savedPlaylists = saved, likedSongs = liked) }
         }
         refreshRemoteServerUrl(userPrefs)
     }
@@ -1174,6 +1182,16 @@ object JamWaveCoordinator : RoomSocketListener {
     fun deleteSavedPlaylist(id: String) {
         val store = playlistStore ?: return
         scope.launch { updateSavedPlaylists { store.delete(id) } }
+    }
+
+    fun toggleLike(track: TrackDto) {
+        val store = likedStore ?: return
+        if (track.videoId.isBlank()) return
+        scope.launch {
+            val (liked, updated) = withContext(playlistIo) { store.toggle(track) }
+            _uiState.update { it.copy(likedSongs = updated) }
+            _toastEvents.tryEmit(if (liked) "Saved to Liked Songs" else "Removed from Liked Songs")
+        }
     }
 
     /**

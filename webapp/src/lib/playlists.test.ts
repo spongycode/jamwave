@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SAVED_PLAYLISTS, MAX_SAVED_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, shuffled } from './playlists';
+import { LikedSongsStore, MAX_SAVED_PLAYLISTS, MAX_SAVED_TRACKS, PlaylistStore, fitTracksToMessage, parsePlaylistLink, shuffled } from './playlists';
 
 const track = (i: number) => ({ videoId: `vid${String(i).padStart(8, '0')}`, title: `T${i}`, artist: 'A', durationMs: 200_000, thumbnailUrl: '' });
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
@@ -78,5 +78,15 @@ describe('shuffled', () => {
     const out = shuffled(items, () => 0);
     expect(out.sort()).toEqual([1, 2, 3, 4, 5]);
     expect(items).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe('LikedSongsStore', () => {
+  it('toggles tracks newest-first and persists them', () => {
+    const store = new LikedSongsStore(mem());
+    expect(store.toggle(track(1))).toEqual({ liked: true, tracks: [track(1)] });
+    expect(store.toggle(track(2)).tracks.map((t) => t.videoId)).toEqual([track(2).videoId, track(1).videoId]);
+    expect(store.toggle(track(1))).toEqual({ liked: false, tracks: [track(2)] });
+    expect(store.list().map((t) => t.videoId)).toEqual([track(2).videoId]);
   });
 });

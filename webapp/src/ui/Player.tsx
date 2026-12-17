@@ -137,9 +137,20 @@ export function PlayerStage({ lyricsVisible, onToggleLyrics }: { lyricsVisible: 
           </div>
         </div>
         {t && (
-          <button class={`lyrics-toggle press ${lyricsVisible ? 'on' : ''}`} onClick={onToggleLyrics} aria-label={lyricsVisible ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={lyricsVisible}>
-            <MicIcon active={lyricsVisible} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 'none' }}>
+            <button
+              class={`lyrics-toggle press ${s.isLiked(t.videoId) ? 'liked' : ''}`}
+              onClick={() => s.toggleLike(t)}
+              aria-label={s.isLiked(t.videoId) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+              aria-pressed={s.isLiked(t.videoId)}
+              title={s.isLiked(t.videoId) ? 'Remove from Liked Songs' : 'Save to Liked Songs'}
+            >
+              <Icon name={s.isLiked(t.videoId) ? 'heart' : 'heartOutline'} />
+            </button>
+            <button class={`lyrics-toggle press ${lyricsVisible ? 'on' : ''}`} onClick={onToggleLyrics} aria-label={lyricsVisible ? 'Hide lyrics' : 'Show lyrics'} aria-pressed={lyricsVisible}>
+              <MicIcon active={lyricsVisible} />
+            </button>
+          </div>
         )}
       </div>
 
